@@ -23,6 +23,9 @@ uses unique-radius compatibility, whose functionality follows from encoding inje
 distance. Ordinary knowledge soundness and soundness use the sum of the challenge errors:
 `κ/|L| + 2ℓ'/|L|` for the frontend plus the Binary Basefold opening's sum. The closed-form
 bound `concreteErrorWithBlockSize` retains `ϑ / (2^ϑ - 1)` on the folding term.
+
+`Binius.FRIBinius.Executable.modularReduction` runs this composition with explicit
+basis coordinates and bounded-degree polynomial messages in the ring-switching prefix.
 -/
 
 @[expose] public section
