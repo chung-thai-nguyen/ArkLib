@@ -13,7 +13,7 @@ public import ArkLib.Data.MvPolynomial.EvalExcept
 
 `getSumcheckRoundPoly` computes the prover's univariate round polynomial by summing the
 residual witness polynomial over the domain of the coordinates after the current one.
-The result has the same degree bound as the residual polynomial. `getSumcheckRoundPolyExecutable`
+The result has the per-variable degree bound of the residual polynomial. `getSumcheckRoundPolyExecutable`
 computes this polynomial using CompPoly.
 -/
 
@@ -27,8 +27,8 @@ section RoundPoly
 
 variable {L : Type} [CommRing L] (ℓ : ℕ) [NeZero ℓ] (D : SumcheckDomain L ℓ)
 
-/- `H_i(X_i, ..., X_{ℓ-1})` -> `g_i(X)` derivation. Degree-generic: the round polynomial
-`h` and the resulting univariate `g_i` share the degree bound `d` (inferred from `h`). -/
+/-- Sum `h` over the suffix-domain points, leaving the first variable free.
+The resulting univariate polynomial inherits `h`'s per-variable degree bound `d`. -/
 noncomputable def getSumcheckRoundPoly {d : ℕ} (i : Fin ℓ)
     (h : ↥L⦃≤ d⦄[X Fin (ℓ - ↑i.castSucc)]) : L⦃≤ d⦄[X] :=
   ⟨∑ x ∈ (D.drop (i + 1)).cube,
