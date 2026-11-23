@@ -24,6 +24,9 @@ distance. Ordinary knowledge soundness and soundness use the sum of the challeng
 `κ/|L| + 2ℓ'/|L|` for the frontend plus the Binary Basefold opening's sum. The closed-form
 bound `concreteError` retains `ϑ / (2^ϑ - 1)` on the folding term. The knowledge-soundness
 statements impose no running-time bound on extraction.
+
+`Binius.FRIBinius.Executable.modularReduction` runs this composition with explicit
+basis coordinates and bounded-degree polynomial messages in the ring-switching prefix.
 -/
 
 @[expose] public section
