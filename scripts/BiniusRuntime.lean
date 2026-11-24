@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: ArkLib Contributors
 -/
 import ArkLib.ProofSystem.Binius.FRIBinius.Executable
+import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck.Factorized
 import ArkLib.OracleReduction.Composition.Sequential.NoAmbient
 import CompPoly.Fields.Binary.Tower.Concrete.Algebra
 import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
@@ -407,6 +408,40 @@ private abbrev wideOpeningPSpec :=
   Binius.FRIBinius.Executable.openingPSpec (K := K) (κ := 2) (ℓ' := 2) (R := 1) (ϑ := 2)
     basisWord (hIndependent := independentBasis) rateTwo 2
 
+private abbrev wideInputOracle :=
+  OracleStatement K basisWord (h_ℓ_add_R_rate := rateTwo) 2 (0 : Fin 3)
+
+private abbrev wideModularWire := ringSwitchPSpec L 2 2 ++ₚ wideOpeningPSpec
+private abbrev wideUnrolledWire := headPSpec L 2 ++ₚ wideOpeningPSpec
+
+open Binius.FRIBinius.Executable in
+private def wideModular : OracleProof []ₒ ((Fin 4 → L) × L) wideInputOracle
+    (Cube 4 → K) wideModularWire :=
+  modularReduction (K := K) (κ := 2) (ℓ' := 2) (R := 1) (ϑ := 2)
+    basisWord (hIndependent := independentBasis) cubeCoords rfl rateTwo 2 cubeCoords_spec
+
+/-- Assemble the same opening with either relocation prover for the runtime comparison. -/
+private def assembleWideModular (useCache : Bool) :
+    OracleProof []ₒ ((Fin 4 → L) × L) wideInputOracle (Cube 4 → K) wideModularWire :=
+  let basis : Cube 2 → L := basisWord ∘ finFunctionFinEquiv
+  let head := headReduction wideInputOracle basis cubeCoords (m := 2) rfl
+  let multiplier := prefixMultiplierTable cubeCoords (m := 2) rfl
+  let evaluateMultiplier := prefixEvaluateMultiplier basis cubeCoords (m := 2) rfl
+  let tail := if useCache then
+      RingSwitching.Packing.ProductSumcheck.Factorized.tailReduction wideInputOracle
+        multiplier evaluateMultiplier
+    else RingSwitching.Packing.ProductSumcheck.Computable.tailReduction wideInputOracle
+      multiplier evaluateMultiplier
+  Binius.FRIBinius.appendOpeningReduction K basisWord (ϑ := 2) rateTwo (head.append tail)
+    evalMultiplier (Opening.toProductClaim ∘ Opening.contextualQuery (L := L) (ℓ := 2)
+      (Context L 4 2)) Binius.FRIBinius.tableWitnessEquiv 2
+
+open Binius.FRIBinius.Executable in
+private def wideUnrolled : OracleProof []ₒ ((Fin 4 → L) × L) wideInputOracle
+    (Cube 4 → K) wideUnrolledWire :=
+  unrolledReduction (K := K) (κ := 2) (ℓ' := 2) (R := 1) (ϑ := 2)
+    basisWord (hIndependent := independentBasis) cubeCoords rfl rateTwo 2 cubeCoords_spec
+
 /-- Two polynomial/challenge pairs precede the final scalar in the width-two suffix. -/
 private def wideFinalPos : Fin 6 := ⟨4, by decide⟩
 
@@ -418,6 +453,13 @@ private def changeWideFinalScalar (tr : wideOpeningPSpec.FullTranscript) :
     wideOpeningPSpec.FullTranscript :=
   Function.update tr wideFinalPos (wideFinalScalar tr + 1)
 
+private def wideClaim : (Fin 4 → L) × L :=
+  let point : Fin 4 → L := ![fromNat 2, fromNat 4, fromNat 4, fromNat 2]
+  (point, point 0 + point 2 * point 3)
+
+private def wideSamples (relocation : List ℕ) : List (ℕ × ℕ) :=
+  ([2, 4] ++ relocation ++ [2, 4]).map (15, ·) ++ [(7, 0), (7, 7)]
+
 /-- Open the same packed polynomial as in the two-block cases, but fold at words 2 and 4
 within a single block. The source point is off the Boolean cube. The batching challenges
 are words 2 and 4; the modular relocation challenges are words 3 and 5. The two query
@@ -427,39 +469,287 @@ private def observeWide {n : ℕ} {prefixSpec : ProtocolSpec n} {Out WitOut : Ty
     (R : Reduction []ₒ (((Fin 4 → L) × L) × InitialOracles rateTwo 2) (Cube 4 → K)
       Out WitOut (prefixSpec ++ₚ wideOpeningPSpec))
     (verdict : Out → Bool) (relocation : List ℕ) : OpeningObservation :=
-  let point : Fin 4 → L := ![fromNat 2, fromNat 4, fromNat 4, fromNat 2]
-  let claim := point 0 + point 2 * point 3
   let oracle := firstFamily rateTwo firstTwo false 2
   let badOracle := firstFamily rateTwo firstTwo true 2
-  let samples := ([2, 4] ++ relocation ++ [2, 4]).map (15, ·) ++ [(7, 0), (7, 7)]
   observe (wire := prefixSpec ++ₚ wideOpeningPSpec) R verdict
-    (((point, claim), oracle), ((point, claim + 1), oracle),
-      ((point, claim), badOracle))
-    sourceTwo samples
+    ((wideClaim, oracle), ((wideClaim.1, wideClaim.2 + 1), oracle), (wideClaim, badOracle))
+    sourceTwo (wideSamples relocation)
     (fun tr => [(wideFinalScalar tr.snd).toNat])
     (some fun tr => tr.fst ++ₜ changeWideFinalScalar tr.snd)
 
-open Binius.FRIBinius.Executable in
 def wideChecks : IO Unit := do
   checkOpening "modular, two folds in one block: reject a changed final scalar" [7]
       (expectTamper := true) fun _ =>
-    let R := modularReduction (K := K) (κ := 2) (ℓ' := 2) (R := 1) (ϑ := 2)
-      basisWord (hIndependent := independentBasis) cubeCoords rfl rateTwo 2 cubeCoords_spec
-    observeWide (prefixSpec := ringSwitchPSpec L 2 2) (R.toReduction (Oₛₒ := noOutputOracle))
-      Prod.fst [3, 5]
+    observeWide (prefixSpec := ringSwitchPSpec L 2 2)
+      (wideModular.toReduction (Oₛₒ := noOutputOracle)) Prod.fst [3, 5]
   checkOpening "unrolled, two folds in one block: reject a changed final scalar" [7]
       (expectTamper := true) fun _ =>
-    let R := unrolledReduction (K := K) (κ := 2) (ℓ' := 2) (R := 1) (ϑ := 2)
-      basisWord (hIndependent := independentBasis) cubeCoords rfl rateTwo 2 cubeCoords_spec
-    observeWide (prefixSpec := headPSpec L 2) (R.toReduction (Oₛₒ := noOutputOracle)) Prod.fst []
+    observeWide (prefixSpec := headPSpec L 2)
+      (wideUnrolled.toReduction (Oₛₒ := noOutputOracle)) Prod.fst []
+
+private inductive VerifierRead where
+  | inputWord
+  | message (position : ℕ)
+  deriving BEq, Repr
+
+/-- The all-zero column has nonzero weight at the fixture's opening point. -/
+private def changeBatchingMessage (tr : (headPSpec L 2).FullTranscript) :
+    (headPSpec L 2).FullTranscript :=
+  Function.update tr 0 fun column => if column = (fun _ => 0) then tr 0 column + 1 else tr 0 column
+
+/-- Adding `X` changes `g(0) + g(1)` by one without exceeding degree two. -/
+private def changeRelocationMessage (g : Sumcheck.Impl.Representation.Message L 2) :
+    Sumcheck.Impl.Representation.Message L 2 :=
+  ⟨g.val + CompPoly.CPolynomial.X, by
+    exact (CompPoly.CPolynomial.degree_add_le _ _).trans (max_le g.property (by
+      rw [CompPoly.CPolynomial.degree_X]
+      decide))⟩
+
+/-- Log the raw verifier's oracle reads, before interpreting them against the transcript. -/
+private def checkWideGuard {n : ℕ} {wire : ProtocolSpec n}
+    [∀ j, OracleInterface (wire.Message j)] [∀ j, SampleableType (wire.Challenge j)]
+    (label : String)
+    (R : OracleProof []ₒ ((Fin 4 → L) × L) wideInputOracle (Cube 4 → K) wire)
+    (relocation : List ℕ) (tamper : wire.FullTranscript → wire.FullTranscript)
+    (expectedReads : List VerifierRead) : IO Unit := do
+  let oracle := firstFamily rateTwo firstTwo false 2
+  let ((tr, _, _), script) :=
+    (simulateQ challengeScript ((R.prover (Oₛₒ := noOutputOracle)).run
+      (wideClaim, oracle) sourceTwo)).run
+      (SampleScript.mk (wideSamples relocation) true)
+  let verify (transcript : wire.FullTranscript) : Option Bool × List VerifierRead :=
+    let program := (R.verifier (Oₛₒ := noOutputOracle)).verify (Oₛₒ := noOutputOracle)
+      wideClaim transcript.challenges
+    let (verdict, reads) := (simulateQ (OracleInterface.simOracle2 []ₒ oracle transcript.messages)
+      program.run.withQueryLog).runEmpty
+    (verdict, reads.map fun entry => match entry.1 with
+      | .inl i => nomatch i
+      | .inr (.inl _) => VerifierRead.inputWord
+      | .inr (.inr ⟨slot, _⟩) => VerifierRead.message slot.val.val)
+  let (honest, honestReads) := verify tr
+  let tampered := verify (tamper tr)
+  unless script.finished && honest == some true &&
+      honestReads.take expectedReads.length == expectedReads &&
+      honestReads.contains VerifierRead.inputWord && tampered == (none, expectedReads) do
+    throw (IO.userError (s!"Binius runtime check failed: {label}; " ++
+      s!"samples matched: {script.finished}; honest: {repr (honest, honestReads)}; " ++
+      s!"tampered: {repr tampered}"))
+  IO.println s!"ok: {label}"
+
+private def earlyGuardChecks : IO Unit := do
+  checkWideGuard (wire := wideModularWire)
+    "modular: a changed batching message stops verification before relocation"
+    wideModular [3, 5] (fun tr => (changeBatchingMessage tr.fst.fst ++ₜ tr.fst.snd) ++ₜ tr.snd)
+    [.message 0]
+  checkWideGuard (wire := wideUnrolledWire)
+    "unrolled: a changed batching message stops verification before the opening"
+    wideUnrolled [] (fun tr => changeBatchingMessage tr.fst ++ₜ tr.snd) [.message 0]
+  checkWideGuard (wire := wideModularWire)
+    "modular: a changed first relocation message stops verification before the next round"
+    wideModular [3, 5] (fun tr =>
+      let tail := tr.fst.snd
+      let changedTail := Function.update tail 0 (changeRelocationMessage (tail 0))
+      (tr.fst.fst ++ₜ changedTail) ++ₜ tr.snd) [.message 0, .message 2]
+
+section FactorizedTail
+
+open RingSwitching.Packing.ProductSumcheck
+
+local instance : OracleInterface L := OracleInterface.instDefault
+
+private abbrev TailOracle (_ : Unit) := L
+
+private abbrev RelocationProver (n : ℕ) :=
+  OracleProver []ₒ (Statement Unit L (0 : Fin (n + 1))) TailOracle (Cube n → L)
+    (Unit × ((Fin n → L) × L)) TailOracle (Cube n → L) (Computable.tailPSpec L n)
+
+private def relocationProver (useCache : Bool) {n : ℕ} (a : Unit → Cube n → L) :
+    RelocationProver n :=
+  if useCache then Factorized.tailProver TailOracle a
+  else (Computable.tailReduction TailOracle a (fun _ _ => 0)).prover
+
+/-- Read each round as `[c₀, c₁, c₂, challenge]`, with coefficients in increasing degree. -/
+private def tailRoundWords {n : ℕ} (tr : (Computable.tailPSpec L n).FullTranscript) :
+    List (List ℕ) :=
+  (List.finRange n).map fun i =>
+    let round := FullTranscript.component (pSpec := fun _ : Fin n => Computable.roundPSpec L)
+      tr.fst i
+    let g : Sumcheck.Impl.Representation.Message L 2 := round 0
+    let challenge : L := round 1
+    [(g.val.coeff 0).toNat, (g.val.coeff 1).toNat, (g.val.coeff 2).toNat, challenge.toNat]
+
+private structure TailTrace where
+  samplesMatched : Bool
+  rounds : List (List ℕ)
+  terminal : ℕ
+  returnedChallenges : List ℕ
+  returnedValue : ℕ
+  returnedOracleValue : ℕ
+  returnedTable : List ℕ
+  deriving BEq
+
+/-- Compare every coefficient, challenge, and terminal value, not just acceptance. -/
+private def tailTrace {n : ℕ} (samples : List (ℕ × ℕ)) (target : L) (p : Cube n → L)
+    (prover : RelocationProver n) : TailTrace :=
+  let ((transcript, ((_, (challenges, value)), oracles), table), script) :=
+    (simulateQ challengeScript (prover.run (⟨(), Fin.elim0, target⟩, fun _ => fromNat 6) p)).run
+      (SampleScript.mk samples true)
+  let terminal : L := transcript.snd 0
+  { samplesMatched := script.finished
+    rounds := tailRoundWords transcript
+    terminal := terminal.toNat
+    returnedChallenges := (List.finRange n).map fun i => (challenges i).toNat
+    returnedValue := value.toNat
+    returnedOracleValue := (oracles ()).toNat
+    returnedTable := (List.finRange (2 ^ n)).map fun i =>
+      (table (finFunctionFinEquiv.symm i)).toNat }
+
+private def checkTailTrace {n : ℕ} (samples : List (ℕ × ℕ)) (target : L)
+    (a p : Cube n → L) (expectedRounds : List (List ℕ)) (expectedTerminal : ℕ) : Bool :=
+  let cached := tailTrace samples target p (relocationProver true (fun _ => a))
+  let reference := tailTrace samples target p (relocationProver false (fun _ => a))
+  cached.samplesMatched && cached.rounds == expectedRounds &&
+    cached.terminal == expectedTerminal && cached == reference
+
+/-- Both tables have a nonzero mixed coefficient on the first two coordinates. The expected
+transcript follows by adding the pairwise affine products over each suffix and then restricting
+at words `3, 4, 7, 11`. Every resulting round polynomial has degree two. -/
+private def mixedTail : Bool :=
+  let aWords : Fin 16 → ℕ := ![9, 8, 7, 2, 2, 7, 11, 1, 8, 14, 2, 4, 7, 3, 10, 13]
+  let pWords : Fin 16 → ℕ := ![5, 12, 8, 4, 6, 15, 7, 11, 12, 5, 9, 0, 11, 3, 15, 14]
+  let read (words : Fin 16 → ℕ) (b : Cube 4) : L := fromNat (words (finFunctionFinEquiv b))
+  let mixedCoefficient (words : Fin 16 → ℕ) : L :=
+    fromNat (words 0) + fromNat (words 1) + fromNat (words 2) + fromNat (words 3)
+  mixedCoefficient aWords == fromNat 4 && mixedCoefficient pWords == fromNat 5 &&
+    checkTailTrace [(15, 3), (15, 4), (15, 7), (15, 11)] 1 (read aWords) (read pWords)
+      [[13, 4, 5, 3], [12, 7, 12, 4], [2, 15, 3, 7], [6, 14, 11, 11]] 10
+
+def factorizedChecks : IO Unit := do
+  check "cached relocation: identical messages and outputs at non-Boolean challenges" fun _ =>
+    mixedTail
+  check "cached relocation: zero rounds return the same packed opening without a draw" fun _ =>
+    checkTailTrace (n := 0) [] (fromNat 12) (fun _ => fromNat 3) (fun _ => fromNat 4) [] 4
+  checkOpening "modular opening with cached relocation: accept and reject the same checks" [7]
+      (expectTamper := true) fun _ =>
+    observeWide (prefixSpec := ringSwitchPSpec L 2 2)
+      ((assembleWideModular true).toReduction (Oₛₒ := noOutputOracle)) Prod.fst [3, 5]
+
+end FactorizedTail
+
+/-! ## Opt-in runtime comparisons -/
+
+private def mixChecksum (acc word : UInt64) : UInt64 := (acc ^^^ word) * 0x100000001b3
+
+private def hashWords (words : List ℕ) : UInt64 :=
+  words.foldl (fun acc word => mixChecksum acc (UInt64.ofNat word)) 0xcbf29ce484222325
+
+/-- Derive the same dense Boolean factors from each index in both benchmark runs. -/
+private def benchmarkTable {n : ℕ} (salt : UInt64) (b : Cube n) : L :=
+  let x := UInt64.ofNat (finFunctionFinEquiv b).val * 2654435761 + salt
+  let mixed := (x ^^^ (x >>> 15)) * 1597334677
+  fromNat (((mixed ^^^ (mixed >>> 13)) % 16).toNat)
+
+private def benchmarkChallenge (round : ℕ) : ℕ :=
+  (![3, 4, 7, 11] : Fin 4 → ℕ) (Fin.ofNat 4 round)
+
+open RingSwitching.Packing.ProductSumcheck in
+private def relocationDigest {n : ℕ} (prover : RelocationProver n) (target : L)
+    (packed : Cube n → L) (trial : ℕ) : Option UInt64 :=
+  let samples := (List.range n).map fun i => (15, benchmarkChallenge (trial + i))
+  let ((tr, (output, oracles), returned), script) :=
+    (simulateQ challengeScript
+      (prover.run (⟨(), Fin.elim0, target⟩, fun _ => fromNat 6) packed)).run
+        (SampleScript.mk samples true)
+  let terminal : L := tr.snd 0
+  if script.finished then
+    some (hashWords ((tailRoundWords tr).flatten ++
+      [terminal.toNat, output.2.2.toNat, (oracles ()).toNat, (returned fun _ => 0).toNat]))
+  else none
+
+open RingSwitching.Packing.ProductSumcheck in
+private def modularDigest (R : OracleProof []ₒ ((Fin 4 → L) × L) wideInputOracle
+    (Cube 4 → K) wideModularWire) (trial : ℕ) : Option UInt64 :=
+  let oracle := firstFamily rateTwo firstTwo false 2
+  let samples := wideSamples [benchmarkChallenge trial, benchmarkChallenge (trial + 1)]
+  let program := ((R.toReduction (Oₛₒ := noOutputOracle)).run (wideClaim, oracle) sourceTwo).run
+  let (result, script) := (simulateQ challengeScript program).run (SampleScript.mk samples true)
+  match result with
+  | some ((tr, proverOutput, _), verifierOutput) =>
+    let head := tr.fst.fst
+    let tail := tr.fst.snd
+    let columns : Cube 2 → L := head 0
+    let terminal : L := tail.snd 0
+    if script.finished && proverOutput.1 && verifierOutput.1 then
+      some (hashWords ((List.finRange 4).map (fun j => (columns (finFunctionFinEquiv.symm j)).toNat)
+        ++ (tailRoundWords tail).flatten ++ [terminal.toNat, (wideFinalScalar tr.snd).toNat]))
+    else none
+  | none => none
+
+private def runBenchmark (scope backend : String) (arity trials : ℕ)
+    (runTrial : ℕ → Option UInt64) : IO Unit := do
+  let start ← IO.monoMsNow
+  let mut checksum : UInt64 := 0
+  for trial in [0:trials] do
+    -- Run the pure computation inside the timed IO region.
+    let some result ← IO.lazyPure (fun _ => runTrial trial)
+      | throw (IO.userError s!"{scope} benchmark failed in trial {trial}")
+    checksum := mixChecksum checksum result
+  let stop ← IO.monoMsNow
+  IO.println (s!"scope={scope} backend={backend} variables={arity} trials={trials} " ++
+    s!"elapsed_ms={stop - start} checksum={checksum}")
+
+private def parseBackend (backend : String) : IO Bool :=
+  match backend with
+  | "reference" => pure false
+  | "cached" => pure true
+  | _ => throw (IO.userError "expected backend: reference or cached")
+
+private def parsePositive (label value : String) : IO ℕ := do
+  let some n := value.toNat?
+    | throw (IO.userError s!"expected positive integer for {label}")
+  if n = 0 then throw (IO.userError s!"expected positive integer for {label}") else pure n
+
+def benchRelocation (backend arityArg trials : String) : IO Unit := do
+  let useCache ← parseBackend backend
+  let n ← parsePositive "variables" arityArg
+  let count ← parsePositive "trials" trials
+  unless n ≤ 16 do throw (IO.userError "relocation benchmark supports at most 16 variables")
+  let multiplier := benchmarkTable (n := n) 23
+  let packed := benchmarkTable (n := n) 87
+  let target ← IO.lazyPure fun _ => Fin.foldl (2 ^ n) (fun acc j =>
+    let b := finFunctionFinEquiv.symm j
+    acc + multiplier b * packed b) 0
+  runBenchmark "relocation" backend n count
+    (relocationDigest (relocationProver useCache (fun _ => multiplier)) target packed)
+
+def benchModular (backend trials : String) : IO Unit := do
+  let useCache ← parseBackend backend
+  let count ← parsePositive "trials" trials
+  runBenchmark "modular" backend 2 count (modularDigest (assembleWideModular useCache))
+
+private def publicModularChecks : IO Unit := do
+  check "public, reference, and cached modular openings agree" fun _ =>
+    let reference := modularDigest (assembleWideModular false) 0
+    reference.isSome && modularDigest (assembleWideModular true) 0 == reference &&
+      modularDigest wideModular 0 == reference
 
 end BiniusRuntime
 
-def main : IO Unit := do
-  BiniusRuntime.fieldChecks
-  BiniusRuntime.packingChecks
-  BiniusRuntime.encodingChecks
-  BiniusRuntime.basefoldChecks
-  BiniusRuntime.queryChecks
-  BiniusRuntime.openingChecks
-  BiniusRuntime.wideChecks
+def main : List String → IO Unit
+  | [] => do
+      BiniusRuntime.fieldChecks
+      BiniusRuntime.packingChecks
+      BiniusRuntime.encodingChecks
+      BiniusRuntime.basefoldChecks
+      BiniusRuntime.queryChecks
+      BiniusRuntime.openingChecks
+      BiniusRuntime.wideChecks
+      BiniusRuntime.earlyGuardChecks
+      BiniusRuntime.factorizedChecks
+      BiniusRuntime.publicModularChecks
+  | ["--bench-relocation", backend, arityArg, trials] =>
+      BiniusRuntime.benchRelocation backend arityArg trials
+  | ["--bench-modular", backend, trials] => BiniusRuntime.benchModular backend trials
+  | _ => throw (IO.userError ("usage: binius-runtime " ++
+      "[--bench-relocation <reference|cached> <variables> <trials> | " ++
+      "--bench-modular <reference|cached> <trials>]"))

@@ -359,19 +359,6 @@ def getFiberPointExecutable
       quotientFiberExecutable 𝔽q β source ϑ hStep hBound)
     (destinationSuffix := getChallengeSuffixExecutable 𝔽q β k v) u
 
-/-- The oracle computation that reads the oracle of block `k` on the whole fiber: the vector of
-its values at `getFiberPointExecutable k v u` for `u ∈ B_ϑ`. -/
-def queryFiberPointsExecutable
-    (k : Fin (ℓ / ϑ))
-    (v : sDomain 𝔽q β h_ℓ_add_R_rate ⟨0, by omega⟩) :
-  OptionT
-        (OracleComp
-          ([]ₒ + ([OracleStatement 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (Fin.last ℓ)]ₒ +
-            [(pSpecQuery 𝔽q β γ_repetitions (h_ℓ_add_R_rate := h_ℓ_add_R_rate)).Message]ₒ)))
-        (Vector L (2^ϑ)) :=
-  QueryProgram.readBlockFiber 𝔽q β γ_repetitions k
-    (fiberPointAt := getFiberPointExecutable 𝔽q β k v)
-
 /-- One block of the check as an oracle computation: read the fiber of block `k_val`; if its
 domain index `i = k_val·ϑ` is positive, fail unless `c_cur` equals the oracle's value at the
 suffix of `v` at `i`; return the fold of the fiber values by the block's challenges. -/
@@ -382,11 +369,14 @@ def checkSingleFoldingStepExecutable
       (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (Fin.last ℓ)]ₒ + [(pSpecQuery 𝔽q β
       γ_repetitions (h_ℓ_add_R_rate := h_ℓ_add_R_rate)).Message]ₒ))) L :=
   let sourceLevel := QueryProgram.sourceLevel (h_ℓ_add_R_rate := h_ℓ_add_R_rate) k_val
+  let destinationSuffix := getChallengeSuffixExecutable 𝔽q β k_val v
   QueryProgram.checkAndFoldBlock 𝔽q β γ_repetitions k_val c_cur stmt
-    (fiberPointAt := getFiberPointExecutable 𝔽q β k_val v)
+    (fiberPointAt := QueryProgram.fiberPointForBlock 𝔽q β k_val
+      (fiberBetween := fun source {_} hStep hBound =>
+        quotientFiberExecutable 𝔽q β source ϑ hStep hBound)
+      (destinationSuffix := destinationSuffix))
     (indexOfSourceSuffix := fun level => extractMiddleFinMaskExecutable 𝔽q β v level ϑ)
     (foldAtDestination := fun blockChallenges fiberValueAt =>
-      let destinationSuffix := getChallengeSuffixExecutable 𝔽q β k_val v
       pointFoldMatrixFormExecutable 𝔽q β (i := sourceLevel) (steps := ϑ)
         (h_destIdx := rfl) (h_destIdx_le := k_succ_mul_ϑ_le_ℓ_₂ (k := k_val))
         blockChallenges destinationSuffix fiberValueAt)
@@ -426,24 +416,20 @@ private lemma getFiberPointExecutable_eq
     quotientFiberExecutable_eq,
     getChallengeSuffixExecutable_eq]
 
-omit [DecidableEq 𝔽q] in
-private lemma queryFiberPointsExecutable_eq
-    (k : Fin (ℓ / ϑ)) (v : sDomain 𝔽q β h_ℓ_add_R_rate ⟨0, by omega⟩) :
-    queryFiberPointsExecutable 𝔽q β γ_repetitions k v =
-      queryFiberPoints 𝔽q β γ_repetitions k v := by
-  simp only [queryFiberPointsExecutable, queryFiberPoints, QueryProgram.readBlockFiber,
-    getFiberPointExecutable_eq]
-
 private lemma checkSingleFoldingStepExecutable_eq
     (k : Fin (ℓ / ϑ)) (carry : L) (v : sDomain 𝔽q β h_ℓ_add_R_rate ⟨0, by omega⟩)
     (stmt : FinalSumcheckStatementOut (L := L) (ℓ := ℓ)) :
     checkSingleFoldingStepExecutable 𝔽q β γ_repetitions k carry v stmt =
       checkSingleFoldingStep 𝔽q β γ_repetitions k carry v stmt := by
-  simp only [checkSingleFoldingStepExecutable, checkSingleFoldingStep,
-    QueryProgram.checkAndFoldBlock, extractMiddleFinMaskExecutable_eq,
-    pointFoldMatrixFormExecutable_eq, getChallengeSuffixExecutable_eq]
+  unfold checkSingleFoldingStepExecutable checkSingleFoldingStep
+  dsimp only
   congr 1
-  exact queryFiberPointsExecutable_eq 𝔽q β γ_repetitions k v
+  · funext u
+    exact getFiberPointExecutable_eq 𝔽q β k v u
+  · funext level
+    exact extractMiddleFinMaskExecutable_eq 𝔽q β v level ϑ
+  · funext blockChallenges fiberValueAt
+    rw [pointFoldMatrixFormExecutable_eq, getChallengeSuffixExecutable_eq]
 
 /-- The executable query repetition is the same oracle program, including all failed guards. -/
 lemma checkSingleRepetitionExecutable_eq
