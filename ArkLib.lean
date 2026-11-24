@@ -1057,6 +1057,7 @@ public import ArkLib.ProofSystem.Binius.BinaryBasefold.Compliance
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.CoreInteractionPhase
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.CoreInteractionPhase.Protocol
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.CoreInteractionPhase.Security
+public import ArkLib.ProofSystem.Binius.BinaryBasefold.FactorizedRound
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.General
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.Opening
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.Prelude
@@ -1228,6 +1229,7 @@ public import ArkLib.ProofSystem.RingSwitching.Packing.Prelude
 public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck
 public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck.Basic
 public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck.Computable
+public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck.Factorized
 public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck.Knowledge
 public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck.Round
 public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck.RoundExecution
@@ -1317,6 +1319,7 @@ public import ArkLib.ProofSystem.Sumcheck.Spec.PolynomialInterface
 public import ArkLib.ProofSystem.Sumcheck.Spec.RoundPolynomial
 public import ArkLib.ProofSystem.Sumcheck.Spec.SingleRound
 public import ArkLib.ProofSystem.Sumcheck.Structured
+public import ArkLib.ProofSystem.Sumcheck.Structured.FactorTables
 public import ArkLib.ProofSystem.Sumcheck.Structured.RoundLemmas
 public import ArkLib.ProofSystem.Sumcheck.Structured.SingleRound
 public import ArkLib.ProofSystem.Sumcheck.Tree

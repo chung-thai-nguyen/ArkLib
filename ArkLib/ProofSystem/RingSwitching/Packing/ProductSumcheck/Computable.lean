@@ -205,6 +205,13 @@ def roundNext (i : Fin m) (stmt : Statement Context C i.castSucc)
   Round.appendChallenge i stmt (challenge := c)
     (nextTarget := Sumcheck.Impl.Representation.evaluate C 2 g c)
 
+/-- Decoding the coefficient array preserves the statement update for every challenge. -/
+theorem roundNext_eq [LawfulBEq C] (i : Fin m) (stmt : Statement Context C i.castSucc)
+    (g : Sumcheck.Impl.Representation.Message C 2) (c : C) :
+    roundNext i stmt g c =
+      Round.nextStatement i stmt (Sumcheck.Impl.Representation.toMessage C 2 g) c := by
+  simp only [roundNext, Round.nextStatement, Sumcheck.Impl.Representation.evaluate_eq]
+
 /-- Check the two Boolean evaluations and, on acceptance, append the challenge. -/
 def verifyRound (i : Fin m) (stmt : Statement Context C i.castSucc)
     (g : Sumcheck.Impl.Representation.Message C 2) (c : C) : Option (Statement Context C i.succ) :=
@@ -219,8 +226,7 @@ theorem verifyRound_eq [LawfulBEq C] (i : Fin m) (stmt : Statement Context C i.c
       if Round.check i stmt g' then
         some (Round.nextStatement i stmt g' c)
       else none := by
-  simp only [verifyRound, roundCheck, roundNext, Round.check, Round.sumAtZeroOne,
-    Round.nextStatement, Round.appendChallenge, beq_iff_eq,
+  simp only [verifyRound, roundCheck, roundNext_eq, Round.check, Round.sumAtZeroOne, beq_iff_eq,
     Sumcheck.Impl.Representation.evaluate_eq]
   split <;> rename_i h <;> simp [h]
 
@@ -425,7 +431,26 @@ abbrev tailPSpec (C : Type) [CommRing C] (m : ℕ) :
   pSpecOfRound (roundPSpec C) C m
 
 section Tail
-variable {ι : Type} (OStmt : ι → Type) [∀ j, OracleInterface (OStmt j)] [BEq C] [LawfulBEq C]
+variable {ι : Type} (OStmt : ι → Type) [∀ j, OracleInterface (OStmt j)] [BEq C]
+
+/-- Check the scalar rounds and the final packed evaluation with no dependence on a prover. -/
+def tailVerifier (evaluateMultiplier : Context → (Fin m → C) → C) :
+    OracleVerifier []ₒ (Statement Context C (0 : Fin (m + 1))) OStmt
+      (Context × ((Fin m → C) × C)) OStmt (tailPSpec C m) :=
+  (OracleVerifier.seqCompose (Statement Context C) (fun _ => OStmt) (roundVerifier OStmt)).append
+    (terminalVerifier OStmt evaluateMultiplier)
+
+/-- The scalar rounds and terminal verifier return the unchanged commitment oracle family. -/
+theorem tailVerifier_materializeOutput (evaluateMultiplier : Context → (Fin m → C) → C)
+    (challenges : (tailPSpec C m).Challenges) (ost : ∀ j, OStmt j)
+    (messages : (tailPSpec C m).Messages) :
+    (tailVerifier OStmt evaluateMultiplier).materializeOutput challenges ost messages = ost := by
+  unfold tailVerifier
+  rw [OracleVerifier.append_materializeOutput]
+  exact OracleVerifier.seqCompose_materializeOutput (Statement Context C) OStmt
+    (roundVerifier OStmt) (fun _ _ _ _ => rfl) _ _ _
+
+variable [LawfulBEq C]
   (a : Context → (Fin m → Fin 2) → C) (evaluateMultiplier : Context → (Fin m → C) → C)
 
 /-- The executable scalar rounds, preserving the packed table and its oracles. -/
@@ -442,6 +467,11 @@ def tailReduction :
     (roundReduction := fun i => roundReduction OStmt i a)
     (terminalReduction := terminalReduction OStmt evaluateMultiplier)
 
+/-- The tail reduction uses the verifier shared by both executable provers. -/
+theorem tailReduction_verifier :
+    (tailReduction OStmt a evaluateMultiplier).verifier = tailVerifier OStmt evaluateMultiplier :=
+  rfl
+
 instance : (tailLoopReduction OStmt a).prover.OutputIsPure :=
   Prover.OutputIsPure.seqCompose
     (fun i => Statement Context C i × (∀ j, OStmt j))
@@ -451,19 +481,6 @@ instance : (tailReduction OStmt a evaluateMultiplier).prover.OutputIsPure :=
   Prover.OutputIsPure.append _ _
     (show (tailLoopReduction OStmt a).prover.OutputIsPure from inferInstance)
     (show (terminalProver OStmt).OutputIsPure from inferInstance)
-
-/-- The scalar rounds and terminal verifier return the unchanged commitment oracle family. -/
-theorem tailReduction_materializeOutput (challenges : (tailPSpec C m).Challenges)
-    (ost : ∀ j, OStmt j) (messages : (tailPSpec C m).Messages) :
-    (tailReduction OStmt a evaluateMultiplier).verifier.materializeOutput challenges ost messages =
-      ost := by
-  change ((tailLoopReduction OStmt a).verifier.append
-    (terminalVerifier OStmt evaluateMultiplier)).materializeOutput challenges ost messages = ost
-  rw [OracleVerifier.append_materializeOutput]
-  change (tailLoopReduction OStmt a).verifier.materializeOutput
-    challenges.fst ost messages.fst = ost
-  exact OracleVerifier.seqCompose_materializeOutput (Statement Context C) OStmt
-    (roundVerifier OStmt) (fun _ _ _ _ => rfl) _ _ _
 
 end Tail
 
@@ -610,40 +627,37 @@ private theorem terminalVerifier_compare
   by_cases hc : Terminal.check multiplier stmt (tr 0) <;> simp [hc]
 
 omit [Algebra P C] in
-private theorem tailLoopReduction_verify_eq (a : Context → (Fin m → Fin 2) → C)
+private theorem tailLoopVerifier_verify_eq
     (stmt : Statement Context C (0 : Fin (m + 1))) (ost : ∀ j, pc.OStmt j)
     (tr : (tailLoopPSpec C m).FullTranscript) :
-    (tailLoopReduction pc.OStmt a).verifier.toVerifier.verify (stmt, ost) tr =
+    (OracleVerifier.seqCompose (Statement Context C) (fun _ => pc.OStmt)
+      (roundVerifier pc.OStmt)).toVerifier.verify (stmt, ost) tr =
       (ProductSumcheck.loopVerifier pc).toVerifier.verify (stmt, ost)
         (decodeLoopTranscript tr) := by
-  rw [tailLoopReduction, loopReductionOfRounds, OracleReduction.seqCompose,
-    OracleVerifier.seqCompose_toVerifier,
-    ProductSumcheck.loopVerifier_toVerifier]
+  rw [OracleVerifier.seqCompose_toVerifier, ProductSumcheck.loopVerifier_toVerifier]
   have h := seqCompose_verify_eq (fun i => Statement Context C i × (∀ j, pc.OStmt j))
     (fun i => (roundVerifier pc.OStmt i).toVerifier) (fun i => (Round.verifier pc i).toVerifier)
     (FullTranscript.component (pSpec := fun _ : Fin m => roundPSpec C) tr)
     (fun i => decodeRoundTranscript
       (FullTranscript.component (pSpec := fun _ : Fin m => roundPSpec C) tr i))
     (fun i s => roundVerifier_compare pc i s.1 s.2 _) (stmt, ost)
-  simpa only [FullTranscript.seqCompose_component, roundReduction, decodeLoopTranscript_eq] using h
+  simpa only [FullTranscript.seqCompose_component, decodeLoopTranscript_eq] using h
 
 omit [Algebra P C] in
 /-- The decoded transcript gives exactly the same verdict, including rejection and oracle output. -/
-theorem tailReduction_verify_eq (a : Context → (Fin m → Fin 2) → C)
+theorem tailVerifier_verify_eq
     (evaluateMultiplier : Context → (Fin m → C) → C)
     (multiplier : Sumcheck.Structured.Multiplier Context C m)
     (hEvaluate : ∀ ctx r, evaluateMultiplier ctx r = multiplier.evaluate ctx r)
     (stmt : Statement Context C (0 : Fin (m + 1))) (ost : ∀ j, pc.OStmt j)
     (tr : (tailPSpec C m).FullTranscript) :
-    (tailReduction pc.OStmt a evaluateMultiplier).verifier.toVerifier.verify (stmt, ost) tr =
+    (tailVerifier pc.OStmt evaluateMultiplier).toVerifier.verify (stmt, ost) tr =
       (ProductSumcheck.verifier multiplier pc).toVerifier.verify (stmt, ost)
         (decodeTailTranscript tr) := by
-  change ((tailLoopReduction pc.OStmt a).verifier.append
-    (terminalVerifier pc.OStmt evaluateMultiplier)).toVerifier.verify (stmt, ost) tr = _
-  rw [OracleVerifier.append_toVerifier, ProductSumcheck.verifier_toVerifier]
+  rw [tailVerifier, OracleVerifier.append_toVerifier, ProductSumcheck.verifier_toVerifier]
   simp only [Verifier.append]
   erw [decodeTailTranscript_fst, decodeTailTranscript_snd]
-  rw [tailLoopReduction_verify_eq pc]
+  rw [tailLoopVerifier_verify_eq pc]
   congr 1
   funext s
   exact terminalVerifier_compare pc evaluateMultiplier multiplier hEvaluate s.1 s.2 _
@@ -694,9 +708,8 @@ theorem roundProver_finish_eq (c : C) :
     (funext hp).symm
   have hNext : roundNext i stmt (roundMessage i (a stmt.ctx) p stmt.challenges) c =
       Round.nextStatement i stmt (Round.honestMessage multiplier i stmt Q) c := by
-    simp only [roundNext, Round.nextStatement, Round.appendChallenge,
-      Sumcheck.Impl.Representation.evaluate_eq]
-    rw [roundMessage_toMessage i (a stmt.ctx) p stmt.challenges (multiplier stmt.ctx) Q ha hp]
+    rw [roundNext_eq, roundMessage_toMessage i (a stmt.ctx) p stmt.challenges
+      (multiplier stmt.ctx) Q ha hp]
     rfl
   change (pure ((roundNext i stmt (roundMessage i (a stmt.ctx) p stmt.challenges) c, ost), p) :
     OracleComp []ₒ _) =

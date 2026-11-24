@@ -70,6 +70,39 @@ lemma seqCompose_succ {m : ℕ}
     seqCompose Stmt Wit P =
       append (P 0) (seqCompose (Stmt ∘ Fin.succ) (Wit ∘ Fin.succ) (fun i => P (Fin.succ i))) := rfl
 
+/-- If each component preserves the indexed statement–witness predicate on its support,
+then every supported output of the composed prover satisfies the final predicate. -/
+theorem seqCompose_support_closed {k : ℕ} (S W : Fin (k + 1) → Type)
+    {ns : Fin k → ℕ} {ps : ∀ i, ProtocolSpec (ns i)}
+    (steps : ∀ i : Fin k, Prover oSpec (S i.castSucc) (W i.castSucc) (S i.succ) (W i.succ) (ps i))
+    (valid : ∀ i, S i → W i → Prop) (hPure : ∀ i, (steps i).OutputIsPure)
+    (hValid : ∀ i stmt wit, valid i.castSucc stmt wit →
+      ∀ result ∈ support ((steps i).run stmt wit), valid i.succ result.2.1 result.2.2)
+    (stmt : S 0) (wit : W 0) (h : valid 0 stmt wit)
+    (result : (ProtocolSpec.seqCompose ps).FullTranscript × S (Fin.last k) × W (Fin.last k))
+    (hr : result ∈ support ((Prover.seqCompose S W steps).run stmt wit)) :
+    valid (Fin.last k) result.2.1 result.2.2 := by
+  induction k with
+  | zero =>
+    let empty : (ProtocolSpec.seqCompose ps).FullTranscript := fun j =>
+      (Fin.cast Fin.vsum_zero j).elim0
+    change result ∈ support (pure (empty, stmt, wit) : OracleComp _ _) at hr
+    obtain rfl := (mem_support_pure_iff _ _).mp hr
+    exact h
+  | succ k ih =>
+    rw [Prover.seqCompose_succ] at hr
+    erw [Prover.append_run (hPure := hPure 0)] at hr
+    obtain ⟨left, hleft, hr⟩ := (mem_support_bind_iff _ _ _).mp hr
+    obtain ⟨right, hright, hr⟩ := (mem_support_bind_iff _ _ _).mp hr
+    have hResult := (mem_support_pure_iff _ _).mp hr
+    subst result
+    have hFirst := hValid 0 stmt wit h left
+      (OracleComp.mem_support_of_mem_support_liftComp _ _ _ hleft)
+    have hTail := ih (S ∘ Fin.succ) (W ∘ Fin.succ) (fun i => steps i.succ)
+      (fun i => valid i.succ) (fun i => hPure i.succ) (fun i => hValid i.succ)
+      left.2.1 left.2.2 hFirst right (OracleComp.mem_support_of_mem_support_liftComp _ _ _ hright)
+    simpa only [Fin.succ_last] using hTail
+
 /-- Sequential composition preserves a retained statement factor when every component does. -/
 theorem seqCompose_run_retains {k : ℕ} (S W : Fin (k + 1) → Type) {O : Type}
     {ns : Fin k → ℕ} {ps : ∀ i, ProtocolSpec (ns i)}
@@ -80,25 +113,9 @@ theorem seqCompose_run_retains {k : ℕ} (S W : Fin (k + 1) → Type) {O : Type}
     (s : S 0 × O) (w : W 0)
     (z : (ProtocolSpec.seqCompose ps).FullTranscript × (S (.last k) × O) × W (.last k))
     (hz : z ∈ support ((Prover.seqCompose (fun j => S j × O) W P).run s w)) :
-    z.2.1.2 = s.2 := by
-  induction k with
-  | zero =>
-    simp [Prover.seqCompose_zero, Prover.run, Prover.id, Prover.runToRound] at hz
-    subst z
-    rfl
-  | succ k ih =>
-    rw [Prover.seqCompose_succ] at hz
-    erw [Prover.append_run (hPure := hpure 0)] at hz
-    obtain ⟨left, hleft, hz⟩ := (mem_support_bind_iff _ _ _).mp hz
-    obtain ⟨right, hright, hz⟩ := (mem_support_bind_iff _ _ _).mp hz
-    have hzEq := (mem_support_pure_iff _ _).mp hz
-    subst z
-    have hl := hretains 0 s w left
-      (OracleComp.mem_support_of_mem_support_liftComp _ _ _ hleft)
-    have hr := ih (S ∘ Fin.succ) (W ∘ Fin.succ) (fun i => P i.succ) (fun i => hpure i.succ)
-      (fun i => hretains i.succ) left.2.1 left.2.2 right
-      (OracleComp.mem_support_of_mem_support_liftComp _ _ _ hright)
-    exact hr.trans hl
+    z.2.1.2 = s.2 :=
+  seqCompose_support_closed (fun j => S j × O) W P (fun _ stmt _ => stmt.2 = s.2) hpure
+    (fun i stmt wit h result hr => (hretains i stmt wit result hr).trans h) s w rfl z hz
 
 end Prover
 
