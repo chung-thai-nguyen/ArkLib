@@ -11,8 +11,8 @@ import ArkLib.ProofSystem.Binius.FRIBinius.Executable.Soundness
 /-!
 # Security of both executable FRI-Binius openings
 
-The executable reductions have perfect completeness on the exact encoding relation and
-knowledge soundness at the original concrete errors on the proximity relation.
+The executable reductions have perfect completeness on the exact encoding relation. We check
+ordinary knowledge soundness and soundness with two folds per block and distinct bases.
 -/
 
 open OracleComp OracleSpec Module
@@ -70,16 +70,53 @@ example : OracleProof.perfectCompleteness init impl
 example : OracleProof.knowledgeSoundness init impl
     (Binius.FRIBinius.Executable.inputRelation (ϑ := 1) basis domainBasis rate dimensions)
     (unrolled.verifier (Oₛₒ := fun i : Empty => nomatch i))
-    (Binius.FRIBinius.Unrolled.concreteError 2 (L := Gf16) (ℓ' := 1) (R := 1) 8) :=
+    (∑ i, Binius.FRIBinius.Executable.unrolledError (ϑ := 1) basis domainBasis rate 8 i) :=
   Binius.FRIBinius.Executable.unrolledVerifier_knowledgeSoundness
     (ϑ := 1) basis domainBasis rate 8 dimensions coords rfl init impl
 
 example : OracleProof.knowledgeSoundness init impl
     (Binius.FRIBinius.Executable.inputRelation (ϑ := 1) basis domainBasis rate dimensions)
     (modular.verifier (Oₛₒ := fun i : Empty => nomatch i))
-    (Binius.FRIBinius.RingSwitch.concreteError 2 (L := Gf16) (ℓ' := 1) (R := 1) 8) :=
+    (∑ i, Binius.FRIBinius.Executable.modularError (ϑ := 1) basis domainBasis rate 8 i) :=
   Binius.FRIBinius.Executable.modularVerifier_knowledgeSoundness
     (ϑ := 1) basis domainBasis rate 8 dimensions coords rfl init impl
+
+section TwoFolds
+
+open Binius.FRIBinius.Executable
+
+local instance : Fact ((2 : ℕ) ∣ 2) := ⟨dvd_refl 2⟩
+
+private theorem rateTwo : 2 + 1 < 4 := by decide
+private theorem dimensionsTwo : 4 = 2 + 2 := rfl
+
+private abbrev relationTwo := inputRelation (ϑ := 2) basis domainBasis rateTwo dimensionsTwo
+
+example :
+    let V := (unrolledReduction (ϑ := 2) (⇑basis) (⇑domainBasis) coords dimensionsTwo rateTwo 16
+      ⟨basis, rfl, rfl⟩).verifier (Oₛₒ := fun i : Empty => nomatch i)
+    let err := Binius.FRIBinius.Unrolled.concreteErrorWithBlockSize 2
+      (L := Gf16) (ℓ' := 2) (R := 1) (ϑ := 2) 16
+    OracleProof.knowledgeSoundness init impl relationTwo V err ∧
+      OracleProof.soundness init impl relationTwo.language V err :=
+  ⟨unrolledVerifier_knowledgeSoundness_withBlockSize (ϑ := 2) basis domainBasis rateTwo 16
+      dimensionsTwo coords rfl init impl,
+    unrolledVerifier_soundness_withBlockSize (ϑ := 2) basis domainBasis rateTwo 16
+      dimensionsTwo coords rfl init impl⟩
+
+example :
+    let V := (modularReduction (ϑ := 2) (⇑basis) (⇑domainBasis) coords dimensionsTwo rateTwo 16
+      ⟨basis, rfl, rfl⟩).verifier (Oₛₒ := fun i : Empty => nomatch i)
+    let err := Binius.FRIBinius.RingSwitch.concreteErrorWithBlockSize 2
+      (L := Gf16) (ℓ' := 2) (R := 1) (ϑ := 2) 16
+    OracleProof.knowledgeSoundness init impl relationTwo V err ∧
+      OracleProof.soundness init impl relationTwo.language V err :=
+  ⟨modularVerifier_knowledgeSoundness_withBlockSize (ϑ := 2) basis domainBasis rateTwo 16
+      dimensionsTwo coords rfl init impl,
+    modularVerifier_soundness_withBlockSize (ϑ := 2) basis domainBasis rateTwo 16
+      dimensionsTwo coords rfl init impl⟩
+
+end TwoFolds
 
 end ArkLibTest.FRIBinius.Executable
 
