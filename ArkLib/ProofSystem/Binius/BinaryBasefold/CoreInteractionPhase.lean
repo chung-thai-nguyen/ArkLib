@@ -265,7 +265,7 @@ private lemma sum_nonLastBlocksRbrKnowledgeError :
     (Finset.sum_congr rfl fun bIdx _ => sum_nonLastSingleBlockRbrKnowledgeError 𝔽q β bIdx)
 
 /-- The geometric-series coefficient `ϑ / (2^ϑ - 1)` in the aggregate folding bound. -/
-def foldingBlockFactor (ϑ : ℕ) : ℝ≥0 :=
+noncomputable def foldingBlockFactor (ϑ : ℕ) : ℝ≥0 :=
   (ϑ : ℝ≥0) / ((2 : ℝ≥0) ^ ϑ - 1)
 
 theorem foldingBlockFactor_le_one (ϑ : ℕ) : foldingBlockFactor ϑ ≤ 1 := by

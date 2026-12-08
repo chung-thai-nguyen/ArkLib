@@ -36,10 +36,11 @@ def wordEquiv (k : ℕ) : Fin (2 ^ (2 ^ k)) ≃ ConcreteBTField k where
 
 local instance fintypeK : Fintype K := Fintype.ofEquiv (Fin 2) (wordEquiv 0)
 local instance fintypeL : Fintype L := Fintype.ofEquiv (Fin 16) (wordEquiv 2)
-local instance : Fact (Fintype.card K = 2) :=
-  ⟨(Fintype.card_congr (wordEquiv 0)).symm.trans (Fintype.card_fin 2)⟩
+local instance : Fact (Fintype.card (ZMod 2) = 2) := ⟨ZMod.card 2⟩
+local instance : Fact (Nat.Prime (ringChar (ZMod 2))) := ⟨CharP.prime_ringChar _⟩
 
-local instance : Fact (Nat.Prime (ringChar K)) := ⟨CharP.prime_ringChar K⟩
+local instance : Algebra (ZMod 2) K := ZMod.algebra K 2
+local instance : Algebra (ZMod 2) L := ZMod.algebra L 2
 local instance : SampleableType L := SampleableType.ofEquiv (wordEquiv 2)
 local instance algebra : Algebra K L := ConcreteBTFieldAlgebra (h_le := by decide)
 
@@ -127,6 +128,9 @@ theorem coords_eq_repr (x : L) (i : Fin 4) : coords x i = basis.repr x i := rfl
 local instance independentBasis : Fact (LinearIndependent K basisWord) :=
   ⟨(funext basis_eq_word) ▸ basis.linearIndependent⟩
 
+local instance : Fact (LinearIndependent (ZMod 2) basisWord) :=
+  ⟨independentBasis.out.restrict_scalars' (ZMod 2)⟩
+
 local instance : Fact (basisWord 0 = 1) := ⟨(basis_eq_word 0).symm.trans basis_zero⟩
 
 def cubeBasis (u : Cube 2) : L := basisWord (finFunctionFinEquiv u)
@@ -167,7 +171,7 @@ def firstTwo : Fin 8 → L :=
 /-- At round zero, the domain index is the low-bit-first tower word. -/
 abbrev InitialOracles {m : ℕ} [NeZero m] (hRate : m + 1 < 4)
     (ϑ : ℕ := 1) [NeZero ϑ] :=
-  ∀ j, OracleStatement K basisWord (h_ℓ_add_R_rate := hRate) ϑ (0 : Fin (m + 1)) j
+  ∀ j, OracleStatement (ZMod 2) basisWord (h_ℓ_add_R_rate := hRate) ϑ (0 : Fin (m + 1)) j
 
 /-- Read the coded word, optionally changing the value queried at zero. -/
 def firstFamily {m : ℕ} [NeZero m] (hRate : m + 1 < 4)
@@ -177,10 +181,12 @@ def firstFamily {m : ℕ} [NeZero m] (hRate : m + 1 < 4)
     let result := encoded (Fin.ofNat (2 ^ (m + 1)) x.val.toNat)
     if tamper && x.val.toNat == 0 then result + 1 else result
 
-def foldedPoint (j : Fin 4) : sDomain K basisWord (ℓ := 2) (R_rate := 1) rateTwo (1 : Fin 4) :=
+def foldedPoint (j : Fin 4) :
+    sDomain (ZMod 2) basisWord (ℓ := 2) (R_rate := 1) rateTwo (1 : Fin 4) :=
   finToSDomainExecutable (h_ℓ_add_R_rate := rateTwo) basisWord (1 : Fin 4) (by decide) j
 
-def firstPoint (j : Fin 4) : sDomain K basisWord (ℓ := 1) (R_rate := 1) rateOne (0 : Fin 4) :=
+def firstPoint (j : Fin 4) :
+    sDomain (ZMod 2) basisWord (ℓ := 1) (R_rate := 1) rateOne (0 : Fin 4) :=
   finToSDomainExecutable (h_ℓ_add_R_rate := rateOne) basisWord (0 : Fin 4) (by decide) j
 
 /-- Two batching coordinates precede the optional separate sum-check, folding, and one query. -/
@@ -192,24 +198,26 @@ structure SampleScript where
   valid : Bool := true
 
 /-- Interpret each scripted answer and record a mismatch in its expected sampling bound. -/
-def fixedUniform : QueryImpl unifSpec (StateM SampleScript) := fun n => do
-  let state ← get
-  match state.remaining with
-  | [] =>
-      set { state with valid := false }
-      pure 0
-  | (bound, a) :: rest =>
-      set (SampleScript.mk rest (state.valid && n == bound && decide (a ≤ n)))
-      pure (Fin.ofNat (n + 1) a)
+def fixedUniform : QueryImpl unifSpec (StateM SampleScript) where
+  toFun n := do
+    let state ← get
+    match state.remaining with
+    | [] =>
+        set { state with valid := false }
+        pure 0
+    | (bound, a) :: rest =>
+        set (SampleScript.mk rest (state.valid && n == bound && decide (a ≤ n)))
+        pure (Fin.ofNat (n + 1) a)
 
 def SampleScript.finished (s : SampleScript) : Bool :=
   s.valid && s.remaining.isEmpty
 
 def challengeScript {n : ℕ} {wire : ProtocolSpec n}
     [∀ j, SampleableType (wire.Challenge j)] :
-    QueryImpl ([]ₒ + [wire.Challenge]ₒ'challengeOracleInterface) (StateM SampleScript)
-  | .inl i => nomatch i
-  | .inr q => simulateQ fixedUniform (challengeQueryImpl (pSpec := wire) q)
+    QueryImpl ([]ₒ + [wire.Challenge]ₒ'challengeOracleInterface) (StateM SampleScript) where
+  toFun
+    | .inl i => nomatch i
+    | .inr q => simulateQ fixedUniform (challengeQueryImpl (pSpec := wire) q)
 
 structure OpeningObservation where
   samplesMatched : Bool
@@ -259,7 +267,7 @@ def observeTwo {n : ℕ} {wire : ProtocolSpec n} {Out WitOut : Type}
     (R : Reduction []ₒ (((Fin 4 → L) × L) × InitialOracles rateTwo) (Cube 4 → K)
         Out WitOut wire)
     (verdict : Out → Bool) (prefixRounds : ℕ) (readFinal : wire.FullTranscript → L)
-    (readCommit : wire.FullTranscript → (sDomain K basisWord (ℓ := 2) (R_rate := 1)
+    (readCommit : wire.FullTranscript → (sDomain (ZMod 2) basisWord (ℓ := 2) (R_rate := 1)
       rateTwo (1 : Fin 4) → L)) :
     OpeningObservation :=
   let oracle := firstFamily rateTwo firstTwo false
@@ -316,7 +324,7 @@ def encodingChecks : IO Unit := do
 def packedWitnessOne : Cube 1 → L := packedOne ∘ finFunctionFinEquiv
 
 @[macro_inline] def honestInitialOne (_ : Unit) : InitialOracles rateOne :=
-  honestInitialOracleStatementExecutable K basisWord 1 (h_ℓ_add_R_rate := rateOne)
+  honestInitialOracleStatementExecutable (ZMod 2) basisWord 1 (h_ℓ_add_R_rate := rateOne)
     (Binius.FRIBinius.tableWitnessEquiv packedWitnessOne)
 
 open RingSwitching in
@@ -330,7 +338,7 @@ def basefoldChecks : IO Unit := do
     words == [10, 15, 0, 5]
   checkOpening "standalone Binary Basefold opening and rejection" [10] fun _ =>
     let evalStmt : MLPEvalStatement L 1 → MLPEvalStatement L 1 := id
-    let R := Opening.openingReduction K basisWord evalStmt
+    let R := Opening.openingReduction (ZMod 2) basisWord evalStmt
       Binius.FRIBinius.tableWitnessEquiv 1 (ϑ := 1) (h_rate := rateOne)
     let honest : MLPEvalStatement L 1 := ⟨![fromNat 2], fromNat 15⟩
     let wrong : MLPEvalStatement L 1 := ⟨![fromNat 2], fromNat 14⟩
@@ -346,16 +354,17 @@ With zero words the first repetition carries zero into the second block. Changin
 word to one forces a carry mismatch before the second repetition can read any oracles. -/
 private def queryObservation (corruptSecondBlock : Bool) (finalConstant : L) :
     Option Bool × Option (List (ℕ × ℕ)) :=
-  let querySpec := pSpecQuery K basisWord 2 (h_ℓ_add_R_rate := rateTwo)
+  let querySpec := pSpecQuery (ZMod 2) basisWord 2 (h_ℓ_add_R_rate := rateTwo)
   let queryPoint (index : Fin 8) :=
-    finToSDomainExecutable (𝔽q := K) (h_ℓ_add_R_rate := rateTwo)
+    finToSDomainExecutable (𝔽q := ZMod 2) (h_ℓ_add_R_rate := rateTwo)
       basisWord (0 : Fin 4) (by decide) index
   let transcript := FullTranscript.mk1 (pSpec := querySpec) ![queryPoint 0, queryPoint 2]
   let stmt : FinalSumcheckStatementOut (L := L) (ℓ := 2) :=
     { sumcheck_target := 0, challenges := ![fromNat 2, fromNat 4], finalConstant }
-  let oracles : ∀ j, OracleStatement K basisWord (h_ℓ_add_R_rate := rateTwo) 1 (Fin.last 2) j :=
+  let oracles : ∀ j,
+      OracleStatement (ZMod 2) basisWord (h_ℓ_add_R_rate := rateTwo) 1 (Fin.last 2) j :=
     fun j _ => if corruptSecondBlock && j.val == 1 then 1 else 0
-  let verifier := QueryPhase.queryOracleVerifierExecutable K basisWord 2 (ϑ := 1)
+  let verifier := QueryPhase.queryOracleVerifierExecutable (ZMod 2) basisWord 2 (ϑ := 1)
     (h_ℓ_add_R_rate := rateTwo)
   let program := (verifier.verify (Oₛₒ := noOutputOracle) stmt transcript.challenges).run
   let (verdict, log) := (simulateQ (OracleInterface.simOracle2 []ₒ oracles transcript.messages)
@@ -383,33 +392,33 @@ The first fold at word `2` yields the Boolean table `[10, 15]`, whose coded valu
 def openingChecks : IO Unit := do
   checkOpening "modular, one block: accept honest and reject both mutations" [10] fun _ =>
     let R := modularReduction (K := K) (κ := 2) (ℓ' := 1) (R := 1) (ϑ := 1)
-      basisWord (hIndependent := independentBasis) cubeCoords rfl rateOne 1 cubeCoords_spec
+      basisWord basisWord cubeCoords rfl rateOne 1 cubeCoords_spec
     observeOne (R.toReduction (Oₛₒ := noOutputOracle)) Prod.fst 1
       (fun tr => tr.messages ⟨7, by decide⟩)
   checkOpening "modular, two blocks: accept honest and reject both mutations" [10, 5, 7] fun _ =>
     let R := modularReduction (K := K) (κ := 2) (ℓ' := 2) (R := 1) (ϑ := 1)
-      basisWord (hIndependent := independentBasis) cubeCoords rfl rateTwo 1 cubeCoords_spec
+      basisWord basisWord cubeCoords rfl rateTwo 1 cubeCoords_spec
     observeTwo (R.toReduction (Oₛₒ := noOutputOracle)) Prod.fst 2
       (fun tr => tr.messages ⟨12, by decide⟩) (fun tr => tr.messages ⟨9, by decide⟩)
   checkOpening "unrolled, one block: accept honest and reject both mutations" [10] fun _ =>
     let R := unrolledReduction (K := K) (κ := 2) (ℓ' := 1) (R := 1) (ϑ := 1)
-      basisWord (hIndependent := independentBasis) cubeCoords rfl rateOne 1 cubeCoords_spec
+      basisWord basisWord cubeCoords rfl rateOne 1 cubeCoords_spec
     observeOne (R.toReduction (Oₛₒ := noOutputOracle)) Prod.fst 0
       (fun tr => tr.messages ⟨4, by decide⟩)
   checkOpening "unrolled, two blocks: accept honest and reject both mutations" [10, 5, 7] fun _ =>
     let R := unrolledReduction (K := K) (κ := 2) (ℓ' := 2) (R := 1) (ϑ := 1)
-      basisWord (hIndependent := independentBasis) cubeCoords rfl rateTwo 1 cubeCoords_spec
+      basisWord basisWord cubeCoords rfl rateTwo 1 cubeCoords_spec
     observeTwo (R.toReduction (Oₛₒ := noOutputOracle)) Prod.fst 0
       (fun tr => tr.messages ⟨7, by decide⟩) (fun tr => tr.messages ⟨4, by decide⟩)
 
 local instance : Fact ((2 : ℕ) ∣ 2) := ⟨dvd_rfl⟩
 
 private abbrev wideOpeningPSpec :=
-  Binius.FRIBinius.Executable.openingPSpec (K := K) (κ := 2) (ℓ' := 2) (R := 1) (ϑ := 2)
-    basisWord (hIndependent := independentBasis) rateTwo 2
+  Binius.FRIBinius.Executable.openingPSpec (ℓ' := 2) (R := 1) (ϑ := 2)
+    basisWord rateTwo 2
 
 private abbrev wideInputOracle :=
-  OracleStatement K basisWord (h_ℓ_add_R_rate := rateTwo) 2 (0 : Fin 3)
+  OracleStatement (ZMod 2) basisWord (h_ℓ_add_R_rate := rateTwo) 2 (0 : Fin 3)
 
 private abbrev wideModularWire := ringSwitchPSpec L 2 2 ++ₚ wideOpeningPSpec
 private abbrev wideUnrolledWire := headPSpec L 2 ++ₚ wideOpeningPSpec
@@ -418,7 +427,7 @@ open Binius.FRIBinius.Executable in
 private def wideModular : OracleProof []ₒ ((Fin 4 → L) × L) wideInputOracle
     (Cube 4 → K) wideModularWire :=
   modularReduction (K := K) (κ := 2) (ℓ' := 2) (R := 1) (ϑ := 2)
-    basisWord (hIndependent := independentBasis) cubeCoords rfl rateTwo 2 cubeCoords_spec
+    basisWord basisWord cubeCoords rfl rateTwo 2 cubeCoords_spec
 
 /-- Assemble the same opening with either relocation prover for the runtime comparison. -/
 private def assembleWideModular (useCache : Bool) :
@@ -432,7 +441,7 @@ private def assembleWideModular (useCache : Bool) :
         multiplier evaluateMultiplier
     else RingSwitching.Packing.ProductSumcheck.Computable.tailReduction wideInputOracle
       multiplier evaluateMultiplier
-  Binius.FRIBinius.appendOpeningReduction K basisWord (ϑ := 2) rateTwo (head.append tail)
+  Binius.FRIBinius.appendOpeningReduction (ZMod 2) basisWord (ϑ := 2) rateTwo (head.append tail)
     evalMultiplier (Opening.toProductClaim ∘ Opening.contextualQuery (L := L) (ℓ := 2)
       (Context L 4 2)) Binius.FRIBinius.tableWitnessEquiv 2
 
@@ -440,7 +449,7 @@ open Binius.FRIBinius.Executable in
 private def wideUnrolled : OracleProof []ₒ ((Fin 4 → L) × L) wideInputOracle
     (Cube 4 → K) wideUnrolledWire :=
   unrolledReduction (K := K) (κ := 2) (ℓ' := 2) (R := 1) (ϑ := 2)
-    basisWord (hIndependent := independentBasis) cubeCoords rfl rateTwo 2 cubeCoords_spec
+    basisWord basisWord cubeCoords rfl rateTwo 2 cubeCoords_spec
 
 /-- Two polynomial/challenge pairs precede the final scalar in the width-two suffix. -/
 private def wideFinalPos : Fin 6 := ⟨4, by decide⟩

@@ -294,46 +294,46 @@ section Openings
 
 open BinaryBasefold
 open TensorPrefix.Computable
+open scoped Binius.FRIBinius
 
-variable {κ ℓ ℓ' R ϑ : ℕ}
-variable {K L : Type} [Field K] [Fintype K] [DecidableEq K] [Fact (Fintype.card K = 2)]
+variable {κ ℓ ℓ' R ϑ r : ℕ}
+variable {K L : Type} [Field K] [DecidableEq K]
   [Field L] [Fintype L] [DecidableEq L] [SampleableType L] [Algebra K L]
 variable [NeZero ℓ'] [NeZero R] [NeZero ϑ] [Fact (ϑ ∣ ℓ')]
-variable (b : Basis (Fin (2 ^ κ)) K L) [Fact (b 0 = 1)]
-variable (hRate : ℓ' + R < 2 ^ κ) (h : ℓ = ℓ' + κ) (γ : ℕ)
+variable (β : Basis (Fin (2 ^ κ)) K L)
+variable [Algebra (ZMod 2) L] [NeZero r] (b : Basis (Fin r) (ZMod 2) L) [Fact (b 0 = 1)]
+variable (hRate : ℓ' + R < r) (h : ℓ = ℓ' + κ) (γ : ℕ)
 variable (coordinates : L → (Fin κ → Fin 2) → K)
-variable (hc : coordinates = fun x u => b.repr x (finFunctionFinEquiv u))
-
-local instance [Finite K] : Fact (Nat.Prime (ringChar K)) := ⟨CharP.prime_ringChar K⟩
+variable (hc : coordinates = fun x u => β.repr x (finFunctionFinEquiv u))
 
 /-- An exact packed encoding and a valid evaluation claim make the executable unrolled
 opening accept with probability one. -/
 theorem unrolledReduction_perfectCompleteness {σ : Type} (init : ProbComp σ)
     (impl : QueryImpl []ₒ (StateT σ ProbComp)) :
     OracleProof.perfectCompleteness (init := init) (impl := impl)
-      (oracleProof := unrolledReduction (ϑ := ϑ) (⇑b) coordinates h hRate γ ⟨b, rfl, hc⟩)
-      (relation := strictInputRelation (ϑ := ϑ) b hRate h) := by
-  let profile := biniusProfile κ L K b
-  let inputOracle := binaryBasefoldInput κ L K b ℓ' R ϑ hRate
-  let runtimeMultiplier := multiplier (⇑b) coordinates h ⟨b, rfl, hc⟩
-  have hBasis : (⇑b ∘ finFunctionFinEquiv) = ⇑profile.basis :=
-    (biniusProfile_basis_eq κ L K b).symm
+      (oracleProof := unrolledReduction (ϑ := ϑ) (⇑β) (⇑b) coordinates h hRate γ ⟨β, rfl, hc⟩)
+      (relation := strictInputRelation (ϑ := ϑ) β b hRate h) := by
+  let profile := biniusProfile κ L K β
+  let inputOracle := binaryBasefoldInput L b ℓ' R ϑ hRate
+  let runtimeMultiplier := multiplier (⇑β) coordinates h ⟨β, rfl, hc⟩
+  have hBasis : (⇑β ∘ finFunctionFinEquiv) = ⇑profile.basis :=
+    (biniusProfile_basis_eq κ L K β).symm
   have hCoordinates : coordinates = fun x u => profile.basis.repr x u := by
     simpa only [profile, biniusProfile_basis_repr_eq] using hc
   have hHeadComplete :
       (headReduction (TensorPrefix.commitment inputOracle).OStmt
-        (⇑b ∘ finFunctionFinEquiv) coordinates h).perfectCompleteness init impl
-        (strictInputRelation (ϑ := ϑ) b hRate h)
+        (⇑β ∘ finFunctionFinEquiv) coordinates h).perfectCompleteness init impl
+        (strictInputRelation (ϑ := ϑ) β b hRate h)
         (tableWitnessRelation (TensorPrefix.headRelOut profile h inputOracle.strictView)) := by
     rw [hBasis, hCoordinates]
     exact headReduction_perfectCompleteness profile h inputOracle.strictView init impl
   have hHeadOut_eq_openingIn :
       tableWitnessRelation (TensorPrefix.headRelOut profile h inputOracle.strictView) =
-        ProductClaim.strictInputRelation K (⇑b) runtimeMultiplier
+        ProductClaim.strictInputRelation (ZMod 2) (⇑b) runtimeMultiplier
           (ProductSumcheck.Statement.claim (m := ℓ')) tableWitnessEquiv
           (ϑ := ϑ) (h_rate := hRate) := by
     dsimp only [profile, inputOracle, runtimeMultiplier]
-    rw [multiplier_eq (⇑b) coordinates h ⟨b, rfl, hc⟩ b rfl hc,
+    rw [multiplier_eq (⇑β) coordinates h ⟨β, rfl, hc⟩ β rfl hc,
       Unrolled.headRelOut_strictView_eq]
     rfl
   let fallback :=
@@ -348,7 +348,7 @@ theorem unrolledReduction_perfectCompleteness {σ : Type} (init : ProbComp σ)
     (V₂ := Verifier.GuardedForm.ofEmpty _ (fun _ => (false, fun i : Empty => nomatch i)))
     (hSeam := fun _ => Or.inl inferInstance) (h₁ := hHeadComplete) (h₂ := ?_)
   intro state
-  exact ProductClaim.openingReduction_perfectCompleteness K (⇑b) runtimeMultiplier
+  exact ProductClaim.openingReduction_perfectCompleteness (ZMod 2) (⇑b) runtimeMultiplier
     (ProductSumcheck.Statement.claim (m := ℓ')) tableWitnessEquiv _ γ
     (ϑ := ϑ) (h_rate := hRate) (pure state) impl hHeadOut_eq_openingIn.le
 
@@ -357,19 +357,19 @@ accept with probability one. -/
 theorem modularReduction_perfectCompleteness {σ : Type} (init : ProbComp σ)
     (impl : QueryImpl []ₒ (StateT σ ProbComp)) :
     OracleProof.perfectCompleteness (init := init) (impl := impl)
-      (oracleProof := modularReduction (ϑ := ϑ) (⇑b) coordinates h hRate γ ⟨b, rfl, hc⟩)
-      (relation := strictInputRelation (ϑ := ϑ) b hRate h) := by
-  let profile := biniusProfile κ L K b
-  let inputOracle := RingSwitch.inputInterface κ K b (ϑ := ϑ) hRate
+      (oracleProof := modularReduction (ϑ := ϑ) (⇑β) (⇑b) coordinates h hRate γ ⟨β, rfl, hc⟩)
+      (relation := strictInputRelation (ϑ := ϑ) β b hRate h) := by
+  let profile := biniusProfile κ L K β
+  let inputOracle := RingSwitch.inputInterface b (ϑ := ϑ) hRate
   let openingQuery := Opening.contextualQuery (L := L) (ℓ := ℓ') (Context L ℓ κ)
-  have hBasis : (⇑b ∘ finFunctionFinEquiv) = ⇑profile.basis :=
-    (biniusProfile_basis_eq κ L K b).symm
+  have hBasis : (⇑β ∘ finFunctionFinEquiv) = ⇑profile.basis :=
+    (biniusProfile_basis_eq κ L K β).symm
   have hCoordinates : coordinates = fun x u => profile.basis.repr x u := by
     simpa only [profile, biniusProfile_basis_repr_eq] using hc
   have hPrefixComplete :
       (ringSwitchReduction (TensorPrefix.commitment inputOracle).OStmt
-        (⇑b ∘ finFunctionFinEquiv) coordinates h).perfectCompleteness init impl
-        (strictInputRelation (ϑ := ϑ) b hRate h)
+        (⇑β ∘ finFunctionFinEquiv) coordinates h).perfectCompleteness init impl
+        (strictInputRelation (ϑ := ϑ) β b hRate h)
         (tableWitnessRelation ((TensorPrefix.commitment inputOracle.strictView).evalRelWithContext
           (Context L ℓ κ))) := by
     rw [hBasis, hCoordinates]
@@ -377,7 +377,7 @@ theorem modularReduction_perfectCompleteness {σ : Type} (init : ProbComp σ)
   have hPrefixOut_eq_openingIn :
       tableWitnessRelation ((TensorPrefix.commitment inputOracle.strictView).evalRelWithContext
           (Context L ℓ κ)) =
-        Opening.strictInputRelation K (⇑b) openingQuery tableWitnessEquiv
+        Opening.strictInputRelation (ZMod 2) (⇑b) openingQuery tableWitnessEquiv
           (ϑ := ϑ) (h_rate := hRate) := by
     rw [RingSwitch.opening_strict_input_eq]
     rfl
@@ -393,7 +393,7 @@ theorem modularReduction_perfectCompleteness {σ : Type} (init : ProbComp σ)
     (hSeam := fun _ => Or.inl inferInstance) (h₁ := hPrefixComplete) (h₂ := ?_)
   intro state
   rw [hPrefixOut_eq_openingIn]
-  exact Opening.openingReduction_perfectCompleteness K (⇑b) openingQuery tableWitnessEquiv
+  exact Opening.openingReduction_perfectCompleteness (ZMod 2) (⇑b) openingQuery tableWitnessEquiv
     γ (ϑ := ϑ) (h_rate := hRate) (pure state) impl
 
 end Openings

@@ -22,64 +22,63 @@ namespace Binius.FRIBinius.Executable
 
 open AdditiveNTT Module OracleSpec ProtocolSpec RingSwitching RingSwitching.Packing
 open BinaryBasefold
+open scoped Binius.FRIBinius
 
-variable {κ ℓ ℓ' R ϑ : ℕ}
-variable {K L : Type} [Field K] [Fintype K] [DecidableEq K] [Fact (Fintype.card K = 2)]
-  [Field L] [Fintype L] [DecidableEq L] [SampleableType L] [Algebra K L]
+variable {κ ℓ ℓ' R ϑ r : ℕ}
+variable {K L : Type} [Field K] [Field L] [Fintype L] [DecidableEq L] [SampleableType L]
+  [Algebra K L] [Algebra (ZMod 2) L] [NeZero r]
 variable [NeZero ℓ'] [NeZero R] [NeZero ϑ] [Fact (ϑ ∣ ℓ')]
-variable (b : Basis (Fin (2 ^ κ)) K L) [Fact (b 0 = 1)]
-variable (hRate : ℓ' + R < 2 ^ κ) (γ : ℕ)
+variable (β : Basis (Fin (2 ^ κ)) K L) (b : Basis (Fin r) (ZMod 2) L)
+variable (hRate : ℓ' + R < r) (γ : ℕ)
 
-local instance [Finite K] : Fact (Nat.Prime (ringChar K)) := ⟨CharP.prime_ringChar K⟩
-
-omit [Fact (b 0 = 1)] in
 /-- Decode the batching prefix and retain the original opening messages and challenges. -/
 noncomputable def unrolledTranscriptMap :
-    TranscriptMap (unrolledPSpec (K := K) (ϑ := ϑ) (⇑b) hRate γ)
-      (Unrolled.pSpec κ K b (ϑ := ϑ) hRate γ) :=
-  (TensorPrefix.Computable.headTranscriptMap (biniusProfile κ L K b)).append
-    (TranscriptMap.refl (openingPSpec (K := K) (ϑ := ϑ) (⇑b) hRate γ))
+    TranscriptMap (unrolledPSpec (κ := κ) (ϑ := ϑ) (⇑b) hRate γ)
+      (Unrolled.pSpec κ K β b (ϑ := ϑ) hRate γ) :=
+  (TensorPrefix.Computable.headTranscriptMap (biniusProfile κ L K β)).append
+    (TranscriptMap.refl (openingPSpec (ϑ := ϑ) (⇑b) hRate γ))
 
-omit [Fact (b 0 = 1)] in
 /-- Decode the batching carrier and leave the Binary BaseFold suffix unchanged. -/
 noncomputable def decodeUnrolledTranscript
-    (tr : (unrolledPSpec (K := K) (ϑ := ϑ) (⇑b) hRate γ).FullTranscript) :
-    (Unrolled.pSpec κ K b (ϑ := ϑ) hRate γ).FullTranscript :=
-  (unrolledTranscriptMap (ϑ := ϑ) b hRate γ).decodeFull tr
+    (tr : (unrolledPSpec (κ := κ) (ϑ := ϑ) (⇑b) hRate γ).FullTranscript) :
+    (Unrolled.pSpec κ K β b (ϑ := ϑ) hRate γ).FullTranscript :=
+  (unrolledTranscriptMap (ϑ := ϑ) β b hRate γ).decodeFull tr
 
-omit [DecidableEq K] [Fact (Fintype.card K = 2)] [NeZero R] [Fact (b 0 = 1)] in
+omit [NeZero R] in
 private theorem decodeUnrolledTranscript_eq
-    (tr : (unrolledPSpec (K := K) (ϑ := ϑ) (⇑b) hRate γ).FullTranscript) :
-    decodeUnrolledTranscript b hRate γ tr =
-      TensorPrefix.Computable.decodeHeadTranscript (biniusProfile κ L K b) tr.fst ++ₜ tr.snd :=
+    (tr : (unrolledPSpec (κ := κ) (ϑ := ϑ) (⇑b) hRate γ).FullTranscript) :
+    decodeUnrolledTranscript β b hRate γ tr =
+      TensorPrefix.Computable.decodeHeadTranscript (biniusProfile κ L K β) tr.fst ++ₜ tr.snd :=
   TranscriptMap.decodeFull_append
-    (TensorPrefix.Computable.headTranscriptMap (biniusProfile κ L K b))
-    (TranscriptMap.refl (openingPSpec (K := K) (ϑ := ϑ) (⇑b) hRate γ)) tr
+    (TensorPrefix.Computable.headTranscriptMap (biniusProfile κ L K β))
+    (TranscriptMap.refl (openingPSpec (ϑ := ϑ) (⇑b) hRate γ)) tr
+
+variable [Fact (b 0 = 1)]
 
 /-- Unrolled FRI-Binius returns the same verifier result on every executable transcript
 as the specification on the decoded transcript. The coordinates must agree with the
-specified basis; no honest-prover or input-relation hypothesis is needed. -/
+packing basis; no honest-prover or input-relation hypothesis is needed. -/
 theorem unrolledReduction_verify_eq
     (coordinates : L → (Fin κ → Fin 2) → K)
-    (hc : coordinates = fun x u => b.repr x (finFunctionFinEquiv u))
+    (hc : coordinates = fun x u => β.repr x (finFunctionFinEquiv u))
     (h : ℓ = ℓ' + κ) (stmt : (Fin ℓ → L) × L)
-    (ost : ∀ j, inputOracleFamily (K := K) (ϑ := ϑ) (⇑b) hRate j)
-    (tr : (unrolledPSpec (K := K) (ϑ := ϑ) (⇑b) hRate γ).FullTranscript) :
-    (((unrolledReduction (ϑ := ϑ) (⇑b) coordinates h hRate γ ⟨b, rfl, hc⟩).verifier
+    (ost : ∀ j, inputOracleFamily (ϑ := ϑ) (⇑b) hRate j)
+    (tr : (unrolledPSpec (κ := κ) (ϑ := ϑ) (⇑b) hRate γ).FullTranscript) :
+    (((unrolledReduction (ϑ := ϑ) (⇑β) (⇑b) coordinates h hRate γ ⟨β, rfl, hc⟩).verifier
       (Oₛₒ := fun i : Empty => nomatch i)).toVerifier
       (Oₛₒ := fun i : Empty => nomatch i)).verify
         (stmt, ost) tr =
-      ((Unrolled.fullVerifier κ K b (ϑ := ϑ) hRate h γ).toVerifier
+      ((Unrolled.fullVerifier κ K β b (ϑ := ϑ) hRate h γ).toVerifier
         (Oₛₒ := fun i : Empty => nomatch i)).verify
-          (stmt, ost) (decodeUnrolledTranscript b hRate γ tr) := by
-  let P := biniusProfile κ L K b
-  let a := binaryBasefoldInput κ L K b ℓ' R ϑ hRate
-  have hb : (⇑b ∘ finFunctionFinEquiv) = ⇑P.basis :=
-    (biniusProfile_basis_eq κ L K b).symm
+          (stmt, ost) (decodeUnrolledTranscript β b hRate γ tr) := by
+  let P := biniusProfile κ L K β
+  let a := binaryBasefoldInput L b ℓ' R ϑ hRate
+  have hb : (⇑β ∘ finFunctionFinEquiv) = ⇑P.basis :=
+    (biniusProfile_basis_eq κ L K β).symm
   have hcoords : coordinates = fun x u => P.basis.repr x u := by
     simpa only [P, biniusProfile_basis_repr_eq] using hc
   have hHead : (TensorPrefix.Computable.headVerifier (TensorPrefix.commitment a).OStmt
-      (⇑b ∘ finFunctionFinEquiv) coordinates h).toVerifier.verify (stmt, ost) tr.fst =
+      (⇑β ∘ finFunctionFinEquiv) coordinates h).toVerifier.verify (stmt, ost) tr.fst =
       (TensorPrefix.headVerifier P h a).toVerifier.verify (stmt, ost)
         (TensorPrefix.Computable.decodeHeadTranscript P tr.fst) := by
     rw [hb, hcoords]
@@ -92,11 +91,11 @@ theorem unrolledReduction_verify_eq
   simp only [Verifier.append, FullTranscript.append_fst, FullTranscript.append_snd]
   change (do
       let s ← (TensorPrefix.Computable.headVerifier (TensorPrefix.commitment a).OStmt
-        (⇑b ∘ finFunctionFinEquiv) coordinates h).toVerifier.verify (stmt, ost) tr.fst
-      ((ProductClaim.openingVerifier K b (multiplier (⇑b) coordinates h ⟨b, rfl, hc⟩)
+        (⇑β ∘ finFunctionFinEquiv) coordinates h).toVerifier.verify (stmt, ost) tr.fst
+      ((ProductClaim.openingVerifier (ZMod 2) b (multiplier (⇑β) coordinates h ⟨β, rfl, hc⟩)
         (ProductSumcheck.Statement.claim (m := ℓ')) γ (ϑ := ϑ) (h_rate := hRate)).toVerifier
         (Oₛₒ := fun i : Empty => nomatch i)).verify s tr.snd) = _
-  rw [hHead, multiplier_eq (⇑b) coordinates h ⟨b, rfl, hc⟩ b rfl hc]
+  rw [hHead, multiplier_eq (⇑β) coordinates h ⟨β, rfl, hc⟩ β rfl hc]
   rfl
 
 end Binius.FRIBinius.Executable
