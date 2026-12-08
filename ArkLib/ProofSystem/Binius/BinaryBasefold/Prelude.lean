@@ -72,14 +72,6 @@ variable (β : Fin r → L) [hβ_lin_indep : Fact (LinearIndependent 𝔽q β)]
 variable {ℓ 𝓡 : ℕ} [NeZero 𝓡]
 variable {h_ℓ_add_R_rate : ℓ + 𝓡 < r} -- ℓ ∈ {1, ..., r-1}
 
-omit [DecidableEq 𝔽q] h_β₀_eq_1 [NeZero 𝓡] in
-/-- The encoding of the zero multilinear polynomial is the zero word. -/
-theorem firstOracleEncoding_zero :
-    firstOracleEncoding 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (0 : MultilinearPoly L ℓ) = 0 := by
-  funext x
-  simp [firstOracleEncoding, polyToOracleFunc, polynomialFromNovelCoeffsF₂,
-    polynomialFromNovelCoeffs]
-
 section Essentials
 
 section FoldTheory

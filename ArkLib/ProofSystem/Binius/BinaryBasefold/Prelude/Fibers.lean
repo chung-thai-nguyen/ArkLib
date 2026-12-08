@@ -639,7 +639,7 @@ def fiberCoeff
     (basisIdx : Fin (ℓ + 𝓡 - i))
     (elementIdx : Fin (2 ^ steps))
     -- y_coeffs now uses the clean 'destIdx'
-    (y_coeffs : Fin (ℓ + 𝓡 - destIdx) → 𝔽q) : 𝔽q :=
+    (y_coeffs : Fin (ℓ + 𝓡 - destIdx) →₀ 𝔽q) : 𝔽q :=
   if hj : basisIdx.val < steps then
     if Nat.getBit (k := basisIdx) (n := elementIdx) = 0 then 0 else 1
   else
@@ -757,7 +757,10 @@ def quotientFiberExecutable (i : Fin r) (steps : ℕ) {destIdx : Fin r}
     let y_coeffs := recoverDomainCoeffs (𝔽q := 𝔽q) β destIdx
       (ℓ + 𝓡 - destIdx.val) (by omega) y.val
     fun elementIdx => sDomainOfCoeffsExecutable β i (by omega) fun basisIdx =>
-      fiberCoeff 𝔽q (i := i) (steps := steps) h_destIdx basisIdx elementIdx (y_coeffs := y_coeffs)
+      if h : basisIdx.val < steps then
+        if Nat.getBit (k := basisIdx) (n := elementIdx) = 0 then 0 else 1
+      else
+        y_coeffs ⟨basisIdx.val - steps, by omega⟩
 
 omit [DecidableEq 𝔽q] h_β₀_eq_1 in
 /-- Every executable fiber point equals the legacy point at the same index. -/
@@ -775,6 +778,7 @@ lemma quotientFiberExecutable_eq (i : Fin r) (steps : ℕ) {destIdx : Fin r}
     rw [quotientFiberExecutable, dite_eq_right hs, quotientFiber, dite_eq_right hs,
       sDomainOfCoeffsExecutable_eq,
       recoverDomainCoeffs_eq_repr β destIdx (lt_rounds_add_rate_of_le_rounds h_destIdx_le) y]
+    rfl
 
 /-- The fiber bit-index records which of the first `steps` basis coefficients are nonzero. -/
 def pointToIterateQuotientIndex (i : Fin r) {destIdx : Fin r} (steps : ℕ)

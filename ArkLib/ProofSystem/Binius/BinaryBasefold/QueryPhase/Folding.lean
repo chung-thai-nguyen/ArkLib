@@ -100,13 +100,10 @@ lemma iteratedFold_eq_queryFiberPoint_of_strictConsistency
     -- The middle ϑ bits select the source suffix from the fiber over the destination suffix.
     exact extractSuffixFromChallenge_eq_getFiberPoint_extractMiddleFinMask 𝔽q β k v
   rw [h_point_eq]
-  have hFirstOracle : firstOracleEncoding 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate)
-      ⟨t, h_t_mem_support⟩ = getFirstOracle 𝔽q β oStmtIn :=
-    polyToOracleFunc_eq_getFirstOracle 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate)
-      (t := ⟨t, h_t_mem_support⟩) (i := Fin.last ℓ)
-      (challenges := stmtIn.challenges) (oStmt := oStmtIn)
-      (h_consistency := h_strictOracleFoldingConsistency)
-  rw [hFirstOracle]
+  rw [polyToOracleFunc_eq_getFirstOracle 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate)
+    (t := ⟨t, h_t_mem_support⟩) (i := Fin.last ℓ)
+    (challenges := stmtIn.challenges) (oStmt := oStmtIn)
+    (h_consistency := h_strictOracleFoldingConsistency)]
 
 omit [DecidableEq 𝔽q] in
 /-- Folding a strictly consistent queried fiber returns the next total fold. -/
@@ -380,7 +377,7 @@ lemma iteratedFold_eq_finalConstant_of_strictFinalSumcheckRelOut
     (x := cast (by rw [h_sDomain_eq]) point) (y := 0)
   -- `res` matches up to η-expansion of the `f`-argument and a `cast ∘ cast` on the input
   -- (both `sDomain`s are equal, so the composite cast is the identity).
-  convert res using 4
+  convert res using 4 <;> rfl
 
 end FinalQueryRoundIOR
 end

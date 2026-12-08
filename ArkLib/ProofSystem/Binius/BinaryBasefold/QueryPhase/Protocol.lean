@@ -67,20 +67,6 @@ open scoped NNReal ProbabilityTheory
 
 section FinalQueryRoundIOR
 
-namespace QueryProgram
-
-/-- Check the supplied query points in repetition order. A failed check stops the loop and
-rejects; if every check succeeds, return `true`. -/
-def runRepetitions {ι QueryPoint : Type} {spec : OracleSpec ι}
-    (queryPoints : Fin γ_repetitions → QueryPoint)
-    (checkRepetitionAt : QueryPoint → OptionT (OracleComp spec) Unit) :
-    OptionT (OracleComp spec) Bool := do
-  for repetition in List.finRange γ_repetitions do
-    let _ ← checkRepetitionAt (queryPoints repetition)
-  return true
-
-end QueryProgram
-
 /-!
 ### Oracle-Aware Reduction Logic for Query Phase
 
@@ -111,12 +97,18 @@ noncomputable def queryPhaseLogicStep :
   completeness_relIn := fun input =>
     input ∈ strictFinalSumcheckRelOut 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate)
   completeness_relOut := fun output => output ∈ acceptRejectOracleRel
-  -- The transcript's one challenge contains the query point for each repetition.
-  verifierCheck := fun stmtIn transcript =>
-    let queryPoints := transcript.challenges ⟨0, by rfl⟩
-    QueryProgram.runRepetitions γ_repetitions queryPoints
-      (checkRepetitionAt := fun queryPoint =>
-        checkSingleRepetition 𝔽q β (ϑ := ϑ) γ_repetitions queryPoint stmtIn stmtIn.finalConstant)
+  -- Verifier (Oracle-Aware): verifierCheck queries oracles and returns StmtOut
+  -- Iterates through all γ_repetitions and checks each one
+  verifierCheck := fun stmtIn transcript => do
+    let challenges := transcript.challenges
+    let fold_challenges : Fin γ_repetitions → sDomain 𝔽q β h_ℓ_add_R_rate 0 :=
+      challenges ⟨0, by rfl⟩
+    for rep in (List.finRange γ_repetitions) do
+      let v := fold_challenges rep
+      let _ ← checkSingleRepetition 𝔽q β (γ_repetitions := γ_repetitions) (ϑ := ϑ)
+        (h_ℓ_add_R_rate := h_ℓ_add_R_rate)
+        v stmtIn stmtIn.finalConstant
+    return true  -- StmtOut = Bool for QueryPhase
   -- Pure output computation (deterministic)
   verifierOut := fun _stmtIn _transcript => true
   outputInterfaces := fun i => nomatch i
@@ -138,8 +130,7 @@ def QueryPhaseProverState : Fin (1 + 1) → Type := fun
     (∀ i, OracleStatement 𝔽q β (ϑ:=ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (Fin.last ℓ) i) × Unit ×
     (pSpecQuery 𝔽q β γ_repetitions (h_ℓ_add_R_rate := h_ℓ_add_R_rate)).Challenge ⟨0, by rfl⟩
 
-/-- Retain the final query challenge and return `true` with a unit witness and no output oracles.
-The verifier performs all query checks. -/
+/-- Retain the final query challenge and return `true` with a unit witness and no output oracles. -/
 def queryOracleProver :
     OracleProver
       (oSpec := []ₒ)
@@ -157,7 +148,14 @@ def queryOracleProver :
   receiveChallenge
   | ⟨0, _⟩ => fun ⟨stmtIn, oStmtIn, witIn⟩ =>
     pure (fun queryPoints => (stmtIn, oStmtIn, witIn, queryPoints))
-  output := fun _ => pure ((true, fun i => Empty.elim i), ())
+  output := fun ⟨stmt, oracles, wit, points⟩ =>
+    let transcript := FullTranscript.mk1 (pSpec := pSpecQuery 𝔽q β γ_repetitions
+      (h_ℓ_add_R_rate := h_ℓ_add_R_rate)) points
+    -- Check the constant output against the logic step without evaluating its verifier.
+    let out : {v // v = (queryPhaseLogicStep 𝔽q β (ϑ := ϑ) γ_repetitions
+      (h_ℓ_add_R_rate := h_ℓ_add_R_rate)).proverOut stmt wit oracles transcript} :=
+      ⟨((true, fun i => Empty.elim i), ()), rfl⟩
+    pure out.val
 
 /-- The oracle verifier for the final query phase. Run `queryPhaseLogicStep.verifierCheck`
 and produce `verifierOut` only if the checks pass.
@@ -196,7 +194,7 @@ noncomputable def queryOracleReduction :
 
 /-! ### Executable query phase -/
 
-/-- Use executable arithmetic in the shared repetition loop. A failed guard returns `none`
+/-- Run the repetitions in order with executable arithmetic. A failed guard returns `none`
 through `OptionT`; the verifier returns `true` only if all repetitions pass. -/
 def queryOracleVerifierExecutable :
     OracleProofVerifier
@@ -205,12 +203,12 @@ def queryOracleVerifierExecutable :
       (OStatement := OracleStatement 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate)
         (Fin.last ℓ))
       (pSpec := pSpecQuery 𝔽q β γ_repetitions (h_ℓ_add_R_rate := h_ℓ_add_R_rate)) :=
-  OracleProofVerifier.ofVerify fun stmtIn challenges =>
+  OracleProofVerifier.ofVerify fun stmtIn challenges => do
     let queryPoints := challenges ⟨0, by rfl⟩
-    QueryProgram.runRepetitions γ_repetitions queryPoints
-      (checkRepetitionAt := fun queryPoint =>
-        checkSingleRepetitionExecutable 𝔽q β (ϑ := ϑ) γ_repetitions
-          queryPoint stmtIn stmtIn.finalConstant)
+    for rep in List.finRange γ_repetitions do
+      let _ ← checkSingleRepetitionExecutable 𝔽q β (ϑ := ϑ) γ_repetitions
+        (queryPoints rep) stmtIn stmtIn.finalConstant
+    return true
 
 /-- The executable verifier is exactly the specified verifier, including aborts and query order. -/
 lemma queryOracleVerifierExecutable_eq :
@@ -220,7 +218,7 @@ lemma queryOracleVerifierExecutable_eq :
   unfold queryOracleVerifierExecutable queryOracleVerifier
   congr 1
   funext stmtIn challenges
-  simp only [queryPhaseLogicStep, QueryProgram.runRepetitions, bind_assoc, pure_bind]
+  simp only [queryPhaseLogicStep, bind_assoc, pure_bind]
   congr 1
   congr 1
   funext repetition state

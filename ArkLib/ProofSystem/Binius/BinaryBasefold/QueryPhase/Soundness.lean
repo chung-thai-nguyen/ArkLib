@@ -187,7 +187,7 @@ private theorem repetition_simulate (γ : ℕ)
   change (simulateQ (OracleInterface.simOracle2 emptySpec0 oStmt messages)
     (checkSingleRepetition 𝔽q β (γ_repetitions := γ) (ϑ := ϑ)
       v stmt final) : OptionT (OracleComp emptySpec0) Unit) = _
-  dsimp only [checkSingleRepetition, QueryProgram.checkRepetitionBlocks]
+  dsimp only [checkSingleRepetition]
   rw [simulateQ_optionT_bind, simulateQ_optionT_list_forIn]
   simp only [simulateQ_optionT_bind, simulateQ_optionT_pure]
   have hloop : (forIn (List.finRange (ℓ / ϑ)) (0 : L) (fun k c => do
@@ -301,7 +301,7 @@ private theorem query_check_simulate (γ : ℕ)
             (tr.challenges ⟨0, rfl⟩ rep) stmt stmt.finalConstant).run) :
               OptionT (OracleComp emptySpec0) Unit)
       pure true : OptionT (OracleComp emptySpec0) Bool) := by
-  dsimp only [queryPhaseLogicStep, QueryProgram.runRepetitions]
+  dsimp only [queryPhaseLogicStep]
   rw [simulateQ_optionT_bind, simulateQ_optionT_list_forIn]
   simp only [simulateQ_optionT_bind, simulateQ_optionT_pure, OptionT.mk, OptionT.run]
 

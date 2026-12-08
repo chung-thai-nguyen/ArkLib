@@ -6,6 +6,7 @@ Authors: Tobias Rothmann
 module
 
 public import ArkLib.OracleReduction.ScalarRound
+public import ArkLib.OracleReduction.Security.CoordinateWiseSpecialSoundness.ScalarRound
 
 /-!
 # Check-then-update oracle rounds for ring switching

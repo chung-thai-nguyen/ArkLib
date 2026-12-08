@@ -221,28 +221,40 @@ def strictInputRelation : Set ((StmtIn × (∀ j, OracleStatement K β (ϑ := ϑ
 
 /-! ## Protocol definitions -/
 
-/-- The front end is the zero-message claim reduction (`ReduceClaim.oracleReduction`): it maps a
-statement to the initial statement of its claim and a witness to the canonical initial witness of
-its polynomial, and leaves the oracles unchanged. -/
-def frontReduction := ReduceClaim.oracleReduction []ₒ
+/-- Initialize a round-zero product claim without sending a message or changing its oracles. -/
+def frontReductionWith (initWit : Context → MultilinearPoly L ℓ →
+    Witness K β (h_ℓ_add_R_rate := h_rate) (ℓ := ℓ) 0) := ReduceClaim.oracleReduction []ₒ
   (OStmtIn := OracleStatement K β (ϑ := ϑ) (h_ℓ_add_R_rate := h_rate) 0)
   (OStmtOut := OracleStatement K β (ϑ := ϑ) (h_ℓ_add_R_rate := h_rate) 0)
-  (mapStmt := fun stmtIn =>
-    let (ctx, target) := toClaim stmtIn
-    initialStatement (L := L) (ℓ := ℓ) ctx target)
-  (mapWit := fun stmtIn witIn =>
-    let ctx := (toClaim stmtIn).1
-    initialWitnessExecutable K β (multpoly := multiplier.polynomial) (h_rate := h_rate) ctx
-      (witnessEquiv witIn))
+  (fun s : StmtIn => initialStatement (L := L) (ℓ := ℓ) (toClaim s).1 (toClaim s).2)
+  (fun s w => initWit (toClaim s).1 (witnessEquiv w))
   (Function.Embedding.refl _) (fun _ => rfl) (fun _ => HEq.rfl)
+
+/-- The zero-message claim reduction builds the canonical round-zero witness and leaves the
+oracles unchanged. This specification does not require a normalized domain basis. -/
+noncomputable def frontReduction :=
+  frontReductionWith K β toClaim witnessEquiv (ϑ := ϑ) (h_rate := h_rate)
+    (initialWitness K β multiplier.polynomial)
+
+/-- The same adapter, computing its initial codeword by additive NTT. -/
+def frontReductionExecutable :=
+  frontReductionWith K β toClaim witnessEquiv (ϑ := ϑ) (h_rate := h_rate)
+    (initialWitnessExecutable K β multiplier.polynomial)
+
+omit [SampleableType L] [Fact (ϑ ∣ ℓ)] in
+/-- Replacing the canonical witness initializer by its executable implementation preserves the
+entire zero-message reduction. -/
+theorem frontReductionExecutable_eq :
+    frontReductionExecutable K β multiplier toClaim witnessEquiv (ϑ := ϑ) (h_rate := h_rate) =
+      frontReduction K β multiplier toClaim witnessEquiv (ϑ := ϑ) (h_rate := h_rate) :=
+  congrArg (frontReductionWith K β toClaim witnessEquiv (ϑ := ϑ) (h_rate := h_rate))
+    (funext fun ctx => funext fun t => initialWitnessExecutable_eq K β multiplier.polynomial ctx t)
 
 /-- The front-end verifier: it outputs the initial statement of the claim. -/
 def frontVerifier := ReduceClaim.oracleVerifier []ₒ
   (OStmtIn := OracleStatement K β (ϑ := ϑ) (h_ℓ_add_R_rate := h_rate) 0)
   (OStmtOut := OracleStatement K β (ϑ := ϑ) (h_ℓ_add_R_rate := h_rate) 0)
-  (mapStmt := fun stmtIn =>
-    let (ctx, target) := toClaim stmtIn
-    initialStatement (L := L) (ℓ := ℓ) ctx target)
+  (fun s : StmtIn => initialStatement (L := L) (ℓ := ℓ) (toClaim s).1 (toClaim s).2)
   (Function.Embedding.refl _) (fun _ => rfl) (fun _ => HEq.rfl)
 
 /-- The front-end verifier always accepts. -/
@@ -272,7 +284,7 @@ def openingVerifier (γ : ℕ) := OracleVerifier.append
 def openingReduction (γ : ℕ) := OracleReduction.append
   (Stmt₃ := Bool) (Wit₃ := Unit) (OStmt₃ := fun _ : Empty => Unit)
   (Oₛ₃ := fun i : Empty => nomatch i)
-  (frontReduction K β multiplier toClaim witnessEquiv (ϑ := ϑ) (h_rate := h_rate))
+  (frontReductionExecutable K β multiplier toClaim witnessEquiv (ϑ := ϑ) (h_rate := h_rate))
   (FullBinaryBasefold.fullOracleReduction K β multiplier γ (ϑ := ϑ)
     (h_ℓ_add_R_rate := h_rate) (𝓑 := boolEmbedding L))
 
@@ -395,7 +407,7 @@ theorem openingVerifier_knowledgeSoundness_concrete (γ : ℕ) {σ : Type} (init
 
 /-! ### Perfect completeness -/
 
-omit [SampleableType L] in
+omit [SampleableType L] [DecidableEq K] [Fact (β 0 = 1)] in
 /-- The front end is perfectly complete for any input relation contained in
 `strictInputRelation`. -/
 theorem frontReduction_perfectCompleteness {σ : Type} (init : ProbComp σ)
@@ -408,7 +420,6 @@ theorem frontReduction_perfectCompleteness {σ : Type} (init : ProbComp σ)
         (h_ℓ_add_R_rate := h_rate) (𝓑 := boolEmbedding L) 0) :=
   ReduceClaim.oracleReduction_completeness relIn _ fun s ost w hin => by
     obtain ⟨hs, ho⟩ := hrel hin
-    rw [initialWitnessExecutable_eq]
     exact mem_strictRoundRelation_zero_initialWitness K β multiplier.polynomial
       (toClaim s).1 (toClaim s).2 (witnessEquiv w) ost hs ho
 
@@ -427,7 +438,9 @@ theorem openingReduction_perfectCompleteness (γ : ℕ) {σ : Type} (init : Prob
     (frontGuard K β toClaim)
     (Verifier.GuardedForm.ofEmpty _ (fun _ => (false, fun i => nomatch i)))
     (fun _ => Or.inl inferInstance)
-    (frontReduction_perfectCompleteness K β multiplier toClaim witnessEquiv relIn init impl hrel)
+    ((frontReductionExecutable_eq K β multiplier toClaim witnessEquiv (ϑ := ϑ)
+      (h_rate := h_rate)).symm ▸
+      frontReduction_perfectCompleteness K β multiplier toClaim witnessEquiv relIn init impl hrel)
     (fun st => FullBinaryBasefold.fullOracleReduction_perfectCompleteness K β multiplier γ
       (ϑ := ϑ) (h_ℓ_add_R_rate := h_rate) (𝓑 := boolEmbedding L)
       (init := pure st) (impl := impl))

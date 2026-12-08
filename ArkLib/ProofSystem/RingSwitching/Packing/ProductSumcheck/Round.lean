@@ -43,22 +43,13 @@ instance [SampleableType C] : ∀ j, SampleableType ((pSpec C).Challenge j)
 def honestMessage (stmt : Statement Context C i.castSucc) (p : P⦃≤ 1⦄[X Fin m]) :
     C⦃≤ 2⦄[X] := roundMessage i (productPoly (multiplier stmt.ctx) p) stmt.challenges
 
-/-- Sum the two Boolean evaluations of a message. -/
-def sumAtZeroOne (evaluate : C → C) : C := evaluate 0 + evaluate 1
-
 /-- The local sumcheck equation. -/
 def check (stmt : Statement Context C i.castSucc) (g : C⦃≤ 2⦄[X]) : Prop :=
-  sumAtZeroOne g.val.eval = stmt.target
-
-/-- Append the challenge and record the new target at that challenge. -/
-def appendChallenge (stmt : Statement Context C i.castSucc) (challenge nextTarget : C) :
-    Statement Context C i.succ :=
-  ⟨stmt.ctx, Fin.snoc stmt.challenges challenge, nextTarget⟩
+  g.val.eval 0 + g.val.eval 1 = stmt.target
 
 /-- Append the sampled scalar and set the next target to the received polynomial's evaluation. -/
 def nextStatement (stmt : Statement Context C i.castSucc) (g : C⦃≤ 2⦄[X]) (c : C) :
-    Statement Context C i.succ :=
-  appendChallenge i stmt (challenge := c) (nextTarget := g.val.eval c)
+    Statement Context C i.succ := ⟨stmt.ctx, Fin.snoc stmt.challenges c, g.val.eval c⟩
 
 /-- The first two states keep the original input and polynomial; the last also records c. -/
 def OracleState {ι : Type} (OStmt : ι → Type) : Fin 3 → Type :=

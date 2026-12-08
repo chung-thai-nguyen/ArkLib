@@ -270,23 +270,13 @@ private theorem ringSwitchReduction_perfectCompleteness {σ : Type} (init : Prob
       (fun ⟨stmt, oracles⟩ => ((stmt.ctx, fun _ => 0, 0), oracles)))
     (hSeam := fun _ => Or.inl inferInstance)
     (h₁ := headReduction_perfectCompleteness P h a init impl)
-    (h₂ := by
-      intro state
-      let coordinates := fun x u => P.basis.repr x u
-      let multiplierTable := prefixMultiplierTable coordinates h
-      let evaluateMultiplier := prefixEvaluateMultiplier P.basis coordinates h
-      have hReference := tailReduction_perfectCompleteness
-        (TensorPrefix.multiplier P h) (TensorPrefix.commitment a)
-        multiplierTable (prefixMultiplierTable_eq P h)
-        evaluateMultiplier (fun ctx r => congrFun (prefixEvaluateMultiplier_eq P h ctx) r)
-        (pure state) impl
-      rintro ⟨stmt, oracles⟩ packed hInput
-      have hRun := ProductSumcheck.Factorized.tailReduction_run_eq (TensorPrefix.commitment a).OStmt
-        multiplierTable evaluateMultiplier stmt oracles packed
-      dsimp only [multiplierTable, evaluateMultiplier, coordinates] at hRun
-      rw [OracleReduction.run_eq_run_reduction, OracleReduction.run_eq_run_reduction] at hRun
-      rw [hRun]
-      exact hReference (stmt, oracles) packed hInput)
+    (h₂ := fun state => tailReduction_perfectCompleteness
+      (TensorPrefix.multiplier P h) (TensorPrefix.commitment a)
+      (multiplierTable := prefixMultiplierTable (fun x u => P.basis.repr x u) h)
+      (hMultiplierTable := prefixMultiplierTable_eq P h)
+      (evaluateMultiplier := prefixEvaluateMultiplier P.basis (fun x u => P.basis.repr x u) h)
+      (hEvaluate := fun ctx r => congrFun (prefixEvaluateMultiplier_eq P h ctx) r)
+      (pure state) impl)
 
 end Prefix
 
