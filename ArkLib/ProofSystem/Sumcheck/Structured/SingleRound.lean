@@ -13,8 +13,8 @@ public import ArkLib.Data.MvPolynomial.EvalExcept
 
 `getSumcheckRoundPoly` computes the prover's univariate round polynomial by summing the
 residual witness polynomial over the domain of the coordinates after the current one.
-The result has the per-variable degree bound of the residual polynomial. `getSumcheckRoundPolyExecutable`
-computes this polynomial using CompPoly.
+The result has the residual polynomial's per-variable degree bound.
+`getSumcheckRoundPolyExecutable` computes it using CompPoly.
 -/
 
 @[expose] public section

@@ -121,7 +121,8 @@ def fullVerifier (γ : ℕ) :
 
 /-- The frontend and opening provers share the same packed-polynomial witness. -/
 def fullReduction (γ : ℕ) :
-    OracleProof []ₒ ((Fin ℓ → L) × L) (openingOracles 𝔽₂ b (ϑ := ϑ) h_rate) (MultilinearPoly K ℓ)
+    OracleProof []ₒ ((Fin ℓ → L) × L) (openingOracles 𝔽₂ b (ϑ := ϑ) h_rate)
+      (MultilinearPoly K ℓ)
       (pSpec κ K β b (ϑ := ϑ) h_rate γ) :=
   appendOpeningReduction 𝔽₂ b (ϑ := ϑ) h_rate
     (prefixReduction := reduction κ K β b h_rate h_dim)

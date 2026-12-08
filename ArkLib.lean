@@ -1088,8 +1088,6 @@ public import ArkLib.ProofSystem.Binius.BinaryBasefold.QueryPhase.Execution
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.QueryPhase.Folding
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.QueryPhase.Protocol
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.QueryPhase.Soundness
-public import ArkLib.ProofSystem.Binius.BinaryBasefold.QueryPhase.Soundness
-public import ArkLib.ProofSystem.Binius.BinaryBasefold.QueryPhase.Soundness
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.ReductionLogic
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.Relations
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.Relations.Initial
@@ -1101,8 +1099,6 @@ public import ArkLib.ProofSystem.Binius.BinaryBasefold.Soundness.Lift
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.Soundness.QueryPhasePrelims
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.Soundness.QueryPhaseSoundness
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.Soundness.QueryRejection
-public import ArkLib.ProofSystem.Binius.BinaryBasefold.Spec
-public import ArkLib.ProofSystem.Binius.BinaryBasefold.Spec
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.Spec
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.Steps
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.Steps.Commit
@@ -1121,13 +1117,7 @@ public import ArkLib.ProofSystem.Binius.FRIBinius.Executable.Witness
 public import ArkLib.ProofSystem.Binius.FRIBinius.Prelude
 public import ArkLib.ProofSystem.Binius.FRIBinius.Protocol
 public import ArkLib.ProofSystem.Binius.FRIBinius.RingSwitch
-public import ArkLib.ProofSystem.Binius.FRIBinius.RingSwitch
-public import ArkLib.ProofSystem.Binius.FRIBinius.RingSwitch
 public import ArkLib.ProofSystem.Binius.FRIBinius.Unrolled.General
-public import ArkLib.ProofSystem.Binius.FRIBinius.Unrolled.General
-public import ArkLib.ProofSystem.Binius.FRIBinius.Unrolled.General
-public import ArkLib.ProofSystem.Binius.FRIBinius.Unrolled.Spec
-public import ArkLib.ProofSystem.Binius.FRIBinius.Unrolled.Spec
 public import ArkLib.ProofSystem.Binius.FRIBinius.Unrolled.Spec
 public import ArkLib.ProofSystem.Component.CheckClaim
 public import ArkLib.ProofSystem.Component.DoNothing

@@ -116,7 +116,8 @@ noncomputable def fullVerifier (γ : ℕ) :
 The opening reuses the packed-polynomial witness. The composed verifier is `fullVerifier`
 (`fullReduction_verifier`). -/
 noncomputable def fullReduction (γ : ℕ) :
-    OracleProof []ₒ ((Fin ℓ → L) × L) (openingOracles 𝔽₂ b (ϑ := ϑ) h_rate) (MultilinearPoly K ℓ)
+    OracleProof []ₒ ((Fin ℓ → L) × L) (openingOracles 𝔽₂ b (ϑ := ϑ) h_rate)
+      (MultilinearPoly K ℓ)
       (pSpec κ K β b (ϑ := ϑ) h_rate γ) :=
   appendOpeningReduction 𝔽₂ b (ϑ := ϑ) h_rate
     (prefixReduction := TensorPrefix.headReduction (biniusProfile κ L K β) h_l

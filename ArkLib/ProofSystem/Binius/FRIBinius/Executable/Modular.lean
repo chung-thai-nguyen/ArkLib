@@ -20,55 +20,57 @@ verifies the same remaining transcript without conversion.
 namespace Binius.FRIBinius.Executable
 
 open Module ProtocolSpec RingSwitching RingSwitching.Packing
+open scoped Binius.FRIBinius
 
-variable {κ ℓ ℓ' R ϑ : ℕ}
-variable {K L : Type} [Field K] [Fintype K] [DecidableEq K] [Fact (Fintype.card K = 2)]
-  [Field L] [Fintype L] [DecidableEq L] [SampleableType L] [Algebra K L]
+variable {κ ℓ ℓ' R ϑ r : ℕ}
+variable {K L : Type} [Field K] [Field L] [Fintype L] [DecidableEq L] [SampleableType L]
+  [Algebra K L] [Algebra (ZMod 2) L] [NeZero r]
 variable [NeZero ℓ'] [NeZero R] [NeZero ϑ] [Fact (ϑ ∣ ℓ')]
-variable (b : Basis (Fin (2 ^ κ)) K L) [Fact (b 0 = 1)]
+variable (β : Basis (Fin (2 ^ κ)) K L) (b : Basis (Fin r) (ZMod 2) L)
 
-omit [Fact (b 0 = 1)] in
 /-- Decode the ring-switching prefix and retain the original opening messages and challenges. -/
-noncomputable def modularTranscriptMap (hRate : ℓ' + R < 2 ^ κ) (γ : ℕ) :
-    TranscriptMap (modularPSpec (K := K) (ϑ := ϑ) (⇑b) hRate γ)
-      (Binius.FRIBinius.RingSwitch.pSpec κ K b (ϑ := ϑ) hRate γ) :=
-  (TensorPrefix.Computable.ringSwitchTranscriptMap (biniusProfile κ L K b)).append
-    (TranscriptMap.refl (openingPSpec (K := K) (ϑ := ϑ) (⇑b) hRate γ))
+noncomputable def modularTranscriptMap (hRate : ℓ' + R < r) (γ : ℕ) :
+    TranscriptMap (modularPSpec (κ := κ) (ϑ := ϑ) (⇑b) hRate γ)
+      (Binius.FRIBinius.RingSwitch.pSpec κ K β b (ϑ := ϑ) hRate γ) :=
+  (TensorPrefix.Computable.ringSwitchTranscriptMap (biniusProfile κ L K β)).append
+    (TranscriptMap.refl (openingPSpec (ϑ := ϑ) (⇑b) hRate γ))
 
-omit [DecidableEq K] [Fact (Fintype.card K = 2)] [NeZero R] [Fact (b 0 = 1)] in
+omit [NeZero R] in
 /-- Only the modular wire's ring-switching prefix is decoded. -/
-theorem modularTranscriptMap_decodeFull (hRate : ℓ' + R < 2 ^ κ) (γ : ℕ)
-    (tr : (modularPSpec (K := K) (ϑ := ϑ) (⇑b) hRate γ).FullTranscript) :
-    (modularTranscriptMap (ϑ := ϑ) b hRate γ).decodeFull tr =
-      TensorPrefix.Computable.decodeRingSwitchTranscript (biniusProfile κ L K b) tr.fst ++ₜ
+theorem modularTranscriptMap_decodeFull (hRate : ℓ' + R < r) (γ : ℕ)
+    (tr : (modularPSpec (κ := κ) (ϑ := ϑ) (⇑b) hRate γ).FullTranscript) :
+    (modularTranscriptMap (ϑ := ϑ) β b hRate γ).decodeFull tr =
+      TensorPrefix.Computable.decodeRingSwitchTranscript (biniusProfile κ L K β) tr.fst ++ₜ
         tr.snd :=
   TranscriptMap.decodeFull_append
-    (TensorPrefix.Computable.ringSwitchTranscriptMap (biniusProfile κ L K b))
-    (TranscriptMap.refl (openingPSpec (K := K) (ϑ := ϑ) (⇑b) hRate γ)) tr
+    (TensorPrefix.Computable.ringSwitchTranscriptMap (biniusProfile κ L K β))
+    (TranscriptMap.refl (openingPSpec (ϑ := ϑ) (⇑b) hRate γ)) tr
+
+variable [Fact (b 0 = 1)]
 
 /-- The executable verifier has the same result as the modular specification on every
 transcript, after decoding the ring-switching prefix and retaining the opening suffix. -/
 theorem modularReduction_verify_eq (coordinates : L → (Fin κ → Fin 2) → K)
-    (hc : coordinates = fun x u => b.repr x (finFunctionFinEquiv u))
-    (h : ℓ = ℓ' + κ) (hRate : ℓ' + R < 2 ^ κ) (γ : ℕ)
+    (hc : coordinates = fun x u => β.repr x (finFunctionFinEquiv u))
+    (h : ℓ = ℓ' + κ) (hRate : ℓ' + R < r) (γ : ℕ)
     (stmt : (Fin ℓ → L) × L)
-    (ost : ∀ j, inputOracleFamily (K := K) (ϑ := ϑ) (⇑b) hRate j)
-    (tr : (modularPSpec (K := K) (ϑ := ϑ) (⇑b) hRate γ).FullTranscript) :
-    (((modularReduction (ϑ := ϑ) (⇑b) coordinates h hRate γ ⟨b, rfl, hc⟩).verifier
+    (ost : ∀ j, inputOracleFamily (ϑ := ϑ) (⇑b) hRate j)
+    (tr : (modularPSpec (κ := κ) (ϑ := ϑ) (⇑b) hRate γ).FullTranscript) :
+    (((modularReduction (ϑ := ϑ) (⇑β) (⇑b) coordinates h hRate γ ⟨β, rfl, hc⟩).verifier
         (Oₛₒ := fun i : Empty => nomatch i)).toVerifier
         (Oₛₒ := fun i : Empty => nomatch i)).verify (stmt, ost) tr =
-      ((Binius.FRIBinius.RingSwitch.fullVerifier κ K b hRate h γ (ϑ := ϑ)).toVerifier
+      ((Binius.FRIBinius.RingSwitch.fullVerifier κ K β b hRate h γ (ϑ := ϑ)).toVerifier
         (Oₛₒ := fun i : Empty => nomatch i)).verify (stmt, ost)
-          (TensorPrefix.Computable.decodeRingSwitchTranscript (biniusProfile κ L K b) tr.fst ++ₜ
+          (TensorPrefix.Computable.decodeRingSwitchTranscript (biniusProfile κ L K β) tr.fst ++ₜ
             tr.snd) := by
-  let P := biniusProfile κ L K b
-  let a := Binius.FRIBinius.RingSwitch.inputInterface κ K b (ϑ := ϑ) hRate
-  have hb : (⇑b ∘ finFunctionFinEquiv) = ⇑P.basis :=
-    (biniusProfile_basis_eq κ L K b).symm
+  let P := biniusProfile κ L K β
+  let a := Binius.FRIBinius.RingSwitch.inputInterface b (ϑ := ϑ) hRate
+  have hb : (⇑β ∘ finFunctionFinEquiv) = ⇑P.basis :=
+    (biniusProfile_basis_eq κ L K β).symm
   have hCoordinates : coordinates = fun x u => P.basis.repr x u := by
     simpa only [P, biniusProfile_basis_repr_eq] using hc
   have hPrefix := TensorPrefix.Computable.ringSwitchReduction_verify_eq P h a
-    (⇑b ∘ finFunctionFinEquiv) coordinates hb hCoordinates stmt ost tr.fst
+    (⇑β ∘ finFunctionFinEquiv) coordinates hb hCoordinates stmt ost tr.fst
   unfold modularReduction appendOpeningReduction OracleReduction.append
     Binius.FRIBinius.RingSwitch.fullVerifier appendOpeningVerifier
   conv_lhs => erw [OracleVerifier.append_toVerifier (Oₛ₃ := fun i : Empty => nomatch i)]
