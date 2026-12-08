@@ -37,14 +37,9 @@ instance : ∀ i, OracleInterface ((pSpec C).Message i) :=
 instance : ∀ i, SampleableType ((pSpec C).Challenge i)
   | ⟨0, h⟩ => nomatch h
 
-/-- Compute the terminal target from the multiplier evaluation and the claimed packed value. -/
-def expectedTarget (evaluateMultiplier : Context → (Fin m → C) → C)
-    (stmt : Statement Context C (Fin.last m)) (v : C) : C :=
-  evaluateMultiplier stmt.ctx stmt.challenges * v
-
 /-- The only verifier equation, valid also when the multiplier is zero. -/
 def check (stmt : Statement Context C (Fin.last m)) (v : C) : Prop :=
-  stmt.target = expectedTarget multiplier.evaluate stmt v
+  stmt.target = multiplier.evaluate stmt.ctx stmt.challenges * v
 
 /-- Preserve the complete challenge point and forward the packed evaluation itself. -/
 def nextStatement (stmt : Statement Context C (Fin.last m)) (v : C) : Context × ((Fin m → C) × C) :=
@@ -117,7 +112,7 @@ instance : (prover (C := C) (Context := Context) pc).OutputIsPure where
 theorem check_aeval_of_mem_rel {stmt : Statement Context C (Fin.last m)} {ost : ∀ j, pc.OStmt j}
     {p : P⦃≤ 1⦄[X Fin m]} (h : ((stmt, ost), p) ∈ rel multiplier pc (Fin.last m)) :
     check multiplier stmt (aeval stmt.challenges p.val) := by
-  rw [check, expectedTarget, multiplier.evaluate_eq]
+  rw [check, multiplier.evaluate_eq]
   exact ((rel_last multiplier pc stmt ost p).mp h).1
 
 /-- Honest output is an opening of the same P-polynomial against the same oracles. -/
@@ -134,7 +129,7 @@ theorem mem_rel_last_of_check (stmt : Statement Context C (Fin.last m)) (ost : �
     (ho : ((nextStatement stmt v, ost), p) ∈ (pc.evalRelWithContext Context)) :
     ((stmt, ost), p) ∈ rel multiplier pc (Fin.last m) := by
   apply (rel_last multiplier pc stmt ost p).mpr
-  rw [check, expectedTarget, multiplier.evaluate_eq] at hc
+  rw [check, multiplier.evaluate_eq] at hc
   exact ⟨hc.trans (congrArg ((multiplier stmt.ctx).val.eval stmt.challenges * ·) ho.1), ho.2⟩
 
 /-- The sole-message transcript. -/

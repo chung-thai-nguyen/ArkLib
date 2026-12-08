@@ -198,7 +198,7 @@ def modularReduction (h : ℓ = ℓ' + κ) (hRate : ℓ' + R < r) (γ : ℕ)
     (prefixReduction := TensorPrefix.Computable.ringSwitchReduction
       (OStmt := inputOracleFamily (ϑ := ϑ) b hRate)
       (basis := β ∘ finFunctionFinEquiv) (coordinates := coordinates) h)
-    (multiplier := evalMultiplier)
+    (multiplier := evalMultiplierExecutable)
     (toProductClaim := Opening.toProductClaim ∘
       Opening.contextualQuery (L := L) (ℓ := ℓ') (TensorPrefix.Computable.Context L ℓ κ))
     (witnessEquiv := tableWitnessEquiv) γ

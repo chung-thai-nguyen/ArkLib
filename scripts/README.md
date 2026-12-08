@@ -41,8 +41,8 @@ This directory contains various utility scripts for the ArkLib project.
   measured FRI extractor, immutable-input guards, and exact arithmetic and word-read counts.
 - **`BiniusRuntime.lean`** (`lake exe binius-runtime`) - Compiled opening and rejection checks
   for standalone Binary Basefold and both FRI-Binius routes over the concrete tower field GF(16).
-  Checks include transcript agreement for the two relocation provers and early rejection before
-  codeword queries. The [opt-in benchmarks](#fri-binius-prover-benchmarks) are not validation gates.
+  Both FRI-Binius routes check a two-fold block with nonzero batching challenges and reject a
+  change to the final scalar message.
 - **`SumcheckRuntime.lean`** (`lake exe sumcheck-runtime`) - Compiled checks of CompPoly-backed
   round messages and the honest multivariate prover in the computable interaction-core Sumcheck,
   including continuation effects, rejection after every round has run, evaluation of the original
@@ -150,39 +150,6 @@ lake exe hachi-runtime            # the fast checks; this is what validate.sh ga
 lake exe hachi-runtime --full     # also runs the composed opening (slow)
 lake exe hachi-runtime --timing   # per-check timings
 ```
-
-### FRI-Binius Prover Benchmarks
-
-Build once, then run the two backends in separate native processes. `reference` recomputes
-the restricted factor evaluations each round; `cached` materializes both factors once and
-restricts the resulting tables after each challenge.
-
-```bash
-lake build binius-runtime
-runner=.lake/build/bin/binius-runtime
-for variables in 8 12; do
-  "$runner" --bench-relocation reference "$variables" 3
-  "$runner" --bench-relocation cached "$variables" 3
-done
-"$runner" --bench-modular reference 500
-"$runner" --bench-modular cached 500
-```
-
-`--bench-relocation` measures the relocation prover on fixed synthetic GF(16) factor tables.
-It supports 1–16 variables; the reference can be slow at the upper end. The initial target is
-computed before timing. `--bench-modular` measures the prover and verifier of the same small
-modular opening with two packed variables, changing only the relocation prover. This small
-fixture checks the composed path; it is not an end-to-end scaling benchmark.
-
-For each pair, use the same trial count and check that the printed checksums match. The relocation
-checksum covers all round coefficients and challenges, the terminal value, and selected outputs;
-the modular checksum covers the batching columns, relocation transcript, and final folding
-scalar, and every trial must accept. The checksums are regression checks, not security claims.
-The elapsed time covers all repeated trials, including the sampler and checksum, but excludes
-building and process startup. Repeat pairs in both orders on the same machine and compare
-medians. To measure peak resident memory, prefix each native invocation with `/usr/bin/time -l`
-on macOS (bytes) or `/usr/bin/time -v` on GNU/Linux (KiB). That memory measurement covers the
-entire process, including setup, and is not the size of the prover's tables alone.
 
 ### Build Timing Helper
 ```bash

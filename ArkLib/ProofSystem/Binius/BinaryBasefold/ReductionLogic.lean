@@ -109,8 +109,8 @@ def foldStepLogic (i : Fin ℓ) :
   proverOut := fun stmtIn witIn oStmtIn tr =>
     let h_i : (pSpecFold (L := L)).«Type» 0 := tr ⟨0, by omega⟩
     let r_i' : (pSpecFold (L := L)).«Type» 1 := tr ⟨1, by omega⟩
-    getFoldProverFinalOutput 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) i
-      stmtIn oStmtIn witIn h_i r_i'
+    getFoldProverFinalOutputExecutable 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) i
+      (stmtIn, oStmtIn, witIn, h_i, r_i')
 
 omit [SampleableType L] [DecidableEq 𝔽q] h_β₀_eq_1 in
 /-- The fold step is strongly complete: from the strict round relation at `i`, the honest round

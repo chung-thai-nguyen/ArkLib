@@ -206,7 +206,7 @@ private theorem honest_repetition_pure (γ : ℕ)
     simpa only [Nat.ne_of_gt hpos, ↓reduceDIte] using hrel
   change (simulateQ so (checkSingleRepetition 𝔽q β (γ_repetitions := γ) (ϑ := ϑ)
     v stmt stmt.finalConstant) : OptionT (OracleComp []ₒ) Unit) = pure ()
-  dsimp only [checkSingleRepetition, QueryProgram.checkRepetitionBlocks]
+  dsimp only [checkSingleRepetition]
   rw [simulateQ_optionT_bind, simulateQ_optionT_list_forIn]
   simp only [simulateQ_optionT_bind, simulateQ_optionT_pure]
   have hloop' : (forIn (List.finRange (ℓ / ϑ)) (0 : L) (fun k cur => do
@@ -233,7 +233,7 @@ theorem queryPhaseLogicStep_simulate_honest (γ : ℕ)
     simulateQ so (step.verifierCheck stmt tr).run = pure (some true) := by
   intro step tr so
   change (simulateQ so (step.verifierCheck stmt tr) : OptionT (OracleComp []ₒ) Bool) = pure true
-  dsimp only [step, queryPhaseLogicStep, QueryProgram.runRepetitions]
+  dsimp only [step, queryPhaseLogicStep]
   rw [simulateQ_optionT_bind]
   let body := fun (rep : Fin γ) (_ : PUnit) => do
     let _ ← checkSingleRepetition 𝔽q β (γ_repetitions := γ) (ϑ := ϑ)

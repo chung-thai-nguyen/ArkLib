@@ -53,7 +53,7 @@ def statement (s : MLPEvalStatement L ℓ) :
     Statement (L := L) (ℓ := ℓ) (SumcheckBaseContext L ℓ) 0 :=
   initialStatement (toProductClaim s).1 (toProductClaim s).2
 
-omit [Fintype L] [SampleableType L] [NeZero ℓ] in
+omit [Fintype L] [DecidableEq L] [SampleableType L] [NeZero ℓ] in
 /-- The opening multiplier's product claim is the evaluation claim:
 `∑_{y ∈ {0,1}^ℓ} eq(r, y) · t(y) = t(r)` for multilinear `t`. -/
 theorem sum_evalMultiplier_mul_eq_eval (ctx : SumcheckBaseContext L ℓ)
@@ -68,7 +68,7 @@ theorem sum_evalMultiplier_mul_eq_eval (ctx : SumcheckBaseContext L ℓ)
   have heq (y : Fin ℓ → Fin 2) :
       eval (y : Fin ℓ → L) (eqPolynomial ctx.t_eval_point) =
         eqTilde (y : Fin ℓ → L) ctx.t_eval_point := eqPolynomial_symm _ _
-  simp only [evalMultiplier, eqMultiplier_val, heq]
+  simp only [evalMultiplier, eqMultiplier, heq]
   rw [← hsum]
 
 variable {StmtIn WitIn : Type}
@@ -129,13 +129,13 @@ theorem strictInputRelation_eq :
 
 /-- The evaluation-claim opening: Binary Basefold at `evalMultiplier`. -/
 def openingVerifier (γ : ℕ) :=
-  ProductClaim.openingVerifier K β evalMultiplier (toProductClaim ∘ evalQuery) γ (ϑ := ϑ)
+  ProductClaim.openingVerifier K β evalMultiplierExecutable (toProductClaim ∘ evalQuery) γ (ϑ := ϑ)
     (h_rate := h_rate)
 
 /-- The honest evaluation-claim opening. -/
 def openingReduction (γ : ℕ) :=
-  ProductClaim.openingReduction K β evalMultiplier (toProductClaim ∘ evalQuery) witnessEquiv γ
-    (ϑ := ϑ) (h_rate := h_rate)
+  ProductClaim.openingReduction K β evalMultiplierExecutable (toProductClaim ∘ evalQuery)
+    witnessEquiv γ (ϑ := ϑ) (h_rate := h_rate)
 
 /-- Round-by-round knowledge soundness of the evaluation-claim opening. -/
 theorem openingVerifier_rbrKnowledgeSoundness (γ : ℕ) {σ : Type} (init : ProbComp σ)

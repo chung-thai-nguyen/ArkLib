@@ -6,7 +6,7 @@ Authors: ArkLib Contributors
 module
 
 public import ArkLib.ProofSystem.RingSwitching.Packing.TensorPrefix
-public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck.Factorized
+public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck.Computable
 
 /-!
 # Executable tensor-prefix ring switching
@@ -159,13 +159,6 @@ instance : ∀ j, OracleInterface ((headPSpec L κ).Message j) :=
 instance [SampleableType L] : ∀ j, SampleableType ((headPSpec L κ).Challenge j)
   | ⟨0, h⟩ => nomatch h
   | ⟨1, _⟩ => inferInstanceAs (SampleableType (Fin κ → L))
-
-/-- Retain the source table and cache the sent column values for use after the
-batching challenge. -/
-def HeadState {ι : Type} (OStmt : ι → Type) (K L : Type) (ℓ κ : ℕ) : Fin 3 → Type :=
-  let SourceState := (((Fin ℓ → L) × L) × (∀ j, OStmt j)) × (Cube ℓ → K)
-  scalarRoundProverState
-    (Input := SourceState) (Sent := SourceState × (Cube κ → L)) (Challenge := Fin κ → L)
 
 /-- Compute the column table before sending it and retain the source table. After receiving the
 challenge, batch the cached columns and pack the source table for the next phase. The oracle
@@ -589,7 +582,7 @@ def ringSwitchReduction [DecidableEq L] [BEq L] [LawfulBEq L] {ι : Type}
     OracleReduction []ₒ ((Fin ℓ → L) × L) OStmt (Cube ℓ → K)
       (Context L ℓ κ × ((Fin m → L) × L)) OStmt (Cube m → L) (ringSwitchPSpec L κ m) :=
   (headReduction OStmt basis coordinates h).append
-    (ProductSumcheck.Factorized.tailReduction OStmt (prefixMultiplierTable coordinates h)
+    (ProductSumcheck.Computable.tailReduction OStmt (prefixMultiplierTable coordinates h)
       (prefixEvaluateMultiplier basis coordinates h))
 
 instance [DecidableEq L] [BEq L] [LawfulBEq L] {ι : Type} (OStmt : ι → Type)
@@ -598,8 +591,9 @@ instance [DecidableEq L] [BEq L] [LawfulBEq L] {ι : Type} (OStmt : ι → Type)
     (ringSwitchReduction OStmt basis coordinates h).prover.OutputIsPure :=
   Prover.OutputIsPure.append _ _
     (show (headReduction OStmt basis coordinates h).prover.OutputIsPure from inferInstance)
-    (show (ProductSumcheck.Factorized.tailProver OStmt
-      (prefixMultiplierTable coordinates h)).OutputIsPure from inferInstance)
+    (show (ProductSumcheck.Computable.tailReduction OStmt
+      (prefixMultiplierTable coordinates h)
+      (prefixEvaluateMultiplier basis coordinates h)).prover.OutputIsPure from inferInstance)
 
 /-- The head and every tail round preserve the original commitment oracle. -/
 theorem ringSwitchReduction_materializeOutput [DecidableEq L] [BEq L] [LawfulBEq L]
@@ -609,10 +603,10 @@ theorem ringSwitchReduction_materializeOutput [DecidableEq L] [BEq L] [LawfulBEq
     (msg : (ringSwitchPSpec L κ m).Messages) :
     (ringSwitchReduction OStmt basis coordinates h).verifier.materializeOutput c ost msg = ost := by
   change ((headReduction OStmt basis coordinates h).verifier.append
-      (ProductSumcheck.Computable.tailVerifier OStmt
-        (prefixEvaluateMultiplier basis coordinates h))).materializeOutput c ost msg = ost
+      (ProductSumcheck.Computable.tailReduction OStmt (prefixMultiplierTable coordinates h)
+        (prefixEvaluateMultiplier basis coordinates h)).verifier).materializeOutput c ost msg = ost
   rw [OracleVerifier.append_materializeOutput, headReduction_materializeOutput,
-    ProductSumcheck.Computable.tailVerifier_materializeOutput]
+    ProductSumcheck.Computable.tailReduction_materializeOutput]
 
 section VerifyAgreement
 
@@ -626,9 +620,10 @@ private theorem ringSwitchReduction_verify_eq_of_tail
       (ProductSumcheck.pSpec L m).FullTranscript)
     (hTail : ∀ (stmt : HeadOutput L ℓ κ m) (ost : ∀ j, (TensorPrefix.commitment a).OStmt j)
         (tr : (ProductSumcheck.Computable.tailPSpec L m).FullTranscript),
-      (ProductSumcheck.Computable.tailVerifier (TensorPrefix.commitment a).OStmt
-        (prefixEvaluateMultiplier P.basis (fun x u => P.basis.repr x u) h)).toVerifier.verify
-          (stmt, ost) tr =
+      (ProductSumcheck.Computable.tailReduction (TensorPrefix.commitment a).OStmt
+        (prefixMultiplierTable (fun x u => P.basis.repr x u) h)
+        (prefixEvaluateMultiplier P.basis (fun x u => P.basis.repr x u)
+          h)).verifier.toVerifier.verify (stmt, ost) tr =
       (ProductSumcheck.verifier (TensorPrefix.multiplier P h)
         (TensorPrefix.commitment a)).toVerifier.verify (stmt, ost) (decodeTail tr))
     (stmt : (Fin ℓ → L) × L) (ost : ∀ j, (TensorPrefix.commitment a).OStmt j)
@@ -646,7 +641,7 @@ private theorem ringSwitchReduction_verify_eq_of_tail
       (TensorPrefix.headVerifier P h a).toVerifier.verify (stmt, ost)
         (decodeHeadTranscript P tr.fst) from
     headVerifier_verify_decodeHeadTranscript P h a stmt ost tr.fst]
-  simp only [ProductSumcheck.Factorized.tailReduction, hTail]
+  simp only [hTail]
   rfl
 
 /-- Decode the batching and relocation phases in place. -/
@@ -684,7 +679,8 @@ theorem ringSwitchReduction_verify_eq
   refine ringSwitchReduction_verify_eq_of_tail P h a
     ProductSumcheck.Computable.decodeTailTranscript ?_ stmt ost tr
   intro s os tail
-  exact ProductSumcheck.Computable.tailVerifier_verify_eq (TensorPrefix.commitment a)
+  exact ProductSumcheck.Computable.tailReduction_verify_eq (TensorPrefix.commitment a)
+    (prefixMultiplierTable (fun x u => P.basis.repr x u) h)
     (prefixEvaluateMultiplier P.basis (fun x u => P.basis.repr x u) h)
     (TensorPrefix.multiplier P h)
     (fun ctx r => congrFun (prefixEvaluateMultiplier_eq P h ctx) r) s os tail

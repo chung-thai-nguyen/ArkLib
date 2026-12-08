@@ -18,9 +18,9 @@ carries the fold of the fiber values to the next block. Finally it requires the 
 equal the final constant.
 
 This file presents the check as an oracle computation for the verifier and as a proposition over
-the oracle statements for the soundness analysis. The reference and executable computations share
-the same oracle reads, checks, and loops; they differ in how they compute the domain coordinates
-and the fold. The index and suffix lemmas relate consecutive blocks.
+the oracle statements for the soundness analysis. The executable verifier computes the domain
+coordinates and fold directly; its oracle program equals the reference check, including failures.
+The index and suffix lemmas relate consecutive blocks.
 
 ## Main definitions
 
@@ -265,19 +265,6 @@ def checkAndFoldBlock (block : Fin (ℓ / ϑ)) (carry : L)
     stmt.challenges ⟨src.val + j.val, by dsimp only [src, sourceLevel, Fin.val_last]; omega⟩
   return foldAtDestination blockChallenges fiberValues.get
 
-/-- Thread the carried value through blocks `0, …, ℓ/ϑ - 1` in order. A failed step aborts the
-repetition; after the last block, require the carried value to equal `finalConstant`. -/
-def checkRepetitionBlocks
-    (checkBlock : Fin (ℓ / ϑ) → L →
-      QueryCheck 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) γ_repetitions L)
-    (finalConstant : L) :
-    QueryCheck 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) γ_repetitions Unit := do
-  let mut carry : L := 0 -- The folding check ignores the initial carry in block zero.
-  for block in List.finRange (ℓ / ϑ) do
-    let nextCarry ← checkBlock block carry
-    carry := nextCarry
-  guard (carry = finalConstant)
-
 end QueryProgram
 
 /-- The oracle computation that reads the oracle of block `k` on the whole fiber: the vector of
@@ -320,10 +307,16 @@ noncomputable def checkSingleRepetition
     (stmt : FinalSumcheckStatementOut (L := L) (ℓ := ℓ)) (finalConstant : L) :
     OptionT (OracleComp ([]ₒ + ([OracleStatement 𝔽q β (ϑ:=ϑ)
       (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (Fin.last ℓ)]ₒ + [(pSpecQuery 𝔽q β
-      γ_repetitions (h_ℓ_add_R_rate := h_ℓ_add_R_rate)).Message]ₒ))) Unit :=
-  QueryProgram.checkRepetitionBlocks 𝔽q β γ_repetitions
-    (checkBlock := fun block carry => checkSingleFoldingStep 𝔽q β γ_repetitions block carry v stmt)
-    finalConstant
+      γ_repetitions (h_ℓ_add_R_rate := h_ℓ_add_R_rate)).Message]ₒ))) Unit := do
+  let mut c_cur : L := 0 -- Will be initialized in first iteration
+  -- Blocks `0, …, ℓ/ϑ - 1`; a failed guard fails the whole computation.
+  for k_val in List.finRange (ℓ / ϑ) do
+    let c_next ← checkSingleFoldingStep 𝔽q β (ϑ:=ϑ)
+      (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (γ_repetitions := γ_repetitions)
+        ⟨k_val, by omega⟩ c_cur v stmt
+    c_cur := c_next
+  -- Final check: c_ℓ ?= finalConstant
+  guard (c_cur = finalConstant)
 
 end MonadicOracleVerification
 
@@ -388,11 +381,16 @@ def checkSingleRepetitionExecutable
     (stmt : FinalSumcheckStatementOut (L := L) (ℓ := ℓ)) (finalConstant : L) :
     OptionT (OracleComp ([]ₒ + ([OracleStatement 𝔽q β (ϑ:=ϑ)
       (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (Fin.last ℓ)]ₒ + [(pSpecQuery 𝔽q β
-      γ_repetitions (h_ℓ_add_R_rate := h_ℓ_add_R_rate)).Message]ₒ))) Unit :=
-  QueryProgram.checkRepetitionBlocks 𝔽q β γ_repetitions
-    (checkBlock := fun block carry =>
-      checkSingleFoldingStepExecutable 𝔽q β γ_repetitions block carry v stmt)
-    finalConstant
+      γ_repetitions (h_ℓ_add_R_rate := h_ℓ_add_R_rate)).Message]ₒ))) Unit := do
+  let mut c_cur : L := 0 -- Will be initialized in first iteration
+  -- Blocks `0, …, ℓ/ϑ - 1`; a failed guard fails the whole computation.
+  for k_val in List.finRange (ℓ / ϑ) do
+    let c_next ← checkSingleFoldingStepExecutable 𝔽q β (ϑ:=ϑ)
+      (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (γ_repetitions := γ_repetitions)
+        ⟨k_val, by omega⟩ c_cur v stmt
+    c_cur := c_next
+  -- Final check: c_ℓ ?= finalConstant
+  guard (c_cur = finalConstant)
 
 omit [DecidableEq 𝔽q] [NeZero 𝓡] [NeZero ℓ] in
 private lemma extractSuffixFromChallengeExecutable_eq
@@ -438,7 +436,7 @@ lemma checkSingleRepetitionExecutable_eq
     checkSingleRepetitionExecutable 𝔽q β (ϑ := ϑ) γ_repetitions v stmt finalConstant =
       checkSingleRepetition 𝔽q β (ϑ := ϑ) γ_repetitions v stmt finalConstant := by
   simp only [checkSingleRepetitionExecutable, checkSingleRepetition,
-    QueryProgram.checkRepetitionBlocks, checkSingleFoldingStepExecutable_eq]
+    checkSingleFoldingStepExecutable_eq]
 
 section LogicalOracleVerification
 

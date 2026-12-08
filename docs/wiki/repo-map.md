@@ -1024,8 +1024,6 @@ home_page/            site assets and assembled website root
   relation containing `ProductClaim.inputRelation`. `Commitment` owns the first-oracle interface,
   and `Opening` is the evaluation-claim instance at `evalMultiplier` (`Opening.inputRelation_eq`),
   with exact-encoding completeness and unique-radius round-by-round security.
-  `BinaryBasefold/FactorizedRound` identifies the messages and residuals of a two-table
-  sum-check implementation with the Boolean-domain round. It does not replace the opening prover.
   `FRIBinius/Prelude` instantiates the tensor profile; `FRIBinius/RingSwitch` composes the shared
   prefix reduction with Binary Basefold opening. `FRIBinius/Unrolled/` is DP24 Construction 5.1:
   the tensor batching head (`TensorPrefix.headVerifier`) followed by `ProductClaim.openingVerifier`
@@ -1175,11 +1173,6 @@ home_page/            site assets and assembled website root
   packed source, extractor and matrix terminal equations are proved against that single program.
   `Packing/TensorPrefix/Computable` uses the column coordinates directly as the message.
   `ProductSumcheck/Computable` supplies the scalar rounds over Boolean evaluation tables.
-  The executable modular opening uses `ProductSumcheck/Factorized` for relocation. Its prover
-  retains and restricts both factor tables and has the same run as `Computable`, including the
-  transcript and both outputs. Both reductions use the same verifier.
-  Both the relocation prover and the Binary Basefold round bridge use
-  `Sumcheck/Structured/FactorTables` for the common table arithmetic.
   `Profile`, `Algebra`, `ProfileCoordinates`, `ProfileLayout`, `BatchingAlgebra` and `FinalAlgebra`
   retain the tensor-coordinate algebra. `Packing/Conformance` states pure prefix/carrier laws.
   `Binius/FRIBinius/Conformance` identifies source and exact first-oracle inputs;
