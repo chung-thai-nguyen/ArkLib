@@ -7,6 +7,7 @@ module
 
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.Relations
 public import ArkLib.OracleReduction.ProtocolSpec.SeqCompose
+public import ArkLib.OracleReduction.ProtocolSpec.ScalarRound
 
 /-!
 # Binary Basefold protocol specifications
@@ -22,7 +23,6 @@ namespace Binius.BinaryBasefold
 
 /-! ## Protocol components -/
 
-noncomputable section
 open OracleSpec OracleComp ProtocolSpec Finset Polynomial MvPolynomial AdditiveNTT
 open scoped NNReal
 
@@ -215,7 +215,7 @@ section Pspec
 /-- One round polynomial message followed by one scalar challenge. -/
 @[reducible]
 def pSpecFold (d : ℕ := 2) : ProtocolSpec 2 :=
-  ⟨![Direction.P_to_V, Direction.V_to_P], ![L⦃≤ d⦄[X], L]⟩
+  CoordinateWise.ScalarRound.pSpecScalar (L⦃≤ d⦄[X]) L
 
 -- Conditional 1-message protocol (only for commitment rounds)
 /-- Commitment to the codeword obtained after the specified fold round. -/
@@ -229,7 +229,7 @@ def pSpecCommit (i : Fin ℓ) : ProtocolSpec 1 :=
 def pSpecRelay : ProtocolSpec 0 := ⟨![], ![]⟩ -- relOut relay step
 
 /-- The final scalar message declaring the fully folded constant. -/
-def pSpecFinalSumcheckStep : ProtocolSpec 1 := ⟨![Direction.P_to_V], ![L]⟩
+def pSpecFinalSumcheckStep : ProtocolSpec 1 := RingSwitching.pSpecMessage L
 
 -- Round-level reductions
 /-- One fold round followed by a commitment to its output codeword. -/
@@ -294,8 +294,9 @@ def fullPSpec := (pSpecCoreInteraction 𝔽q β (ϑ:=ϑ) (h_ℓ_add_R_rate := h_
 /-! ## Oracle Interface instances for Messages-/
 
 instance instOracleInterfaceMessagePSpecFold :
-  ∀ j, OracleInterface ((pSpecFold (L:=L)).Message j) :=
-  fun _ => OracleInterface.instDefault
+    ∀ j, OracleInterface ((pSpecFold (L:=L)).Message j) :=
+  fun j => @CoordinateWise.ScalarRound.instOracleInterfaceMessagePSpecScalar (L⦃≤ 2⦄[X]) L
+    OracleInterface.instDefault j
 
 instance : ∀ j, OracleInterface ((pSpecRelay).Message j)
   | ⟨x, h⟩ => by exact x.elim0
@@ -330,8 +331,8 @@ instance : ∀ j, OracleInterface ((pSpecSumcheckFold 𝔽q β (ϑ:=ϑ)
   (h_ℓ_add_R_rate := h_ℓ_add_R_rate)).Message j) := instOracleInterfaceMessageAppend
 
 instance instFinalSumcheckMessageInterfaces : ∀ i,
-    OracleInterface ((pSpecFinalSumcheckStep (L:=L)).Message i)
-  | ⟨0, _⟩ => by exact OracleInterface.instDefault
+    OracleInterface ((pSpecFinalSumcheckStep (L:=L)).Message i) :=
+  RingSwitching.instOracleInterfaceMessagePSpecMessage
 
 instance : ∀ j, OracleInterface ((pSpecFinalSumcheckStep (L:=L)).Challenge j) :=
   ProtocolSpec.challengeOracleInterface
@@ -371,11 +372,8 @@ instance {i : Fin ℓ} :
 instance : IsEmpty (pSpecFinalSumcheckStep (L := L)).ChallengeIdx :=
   ⟨fun ⟨0, h⟩ => nomatch h⟩
 
-instance : ∀ j, SampleableType ((pSpecFold (L:=L)).Challenge j)
-  | ⟨0, h0⟩ => by nomatch h0
-  | ⟨1, _⟩ => by
-    simp only [Challenge, Fin.isValue, Matrix.cons_val_one, Matrix.cons_val_fin_one]
-    infer_instance
+instance : ∀ j, SampleableType ((pSpecFold (L:=L)).Challenge j) :=
+  CoordinateWise.ScalarRound.instSampleableTypeChallengePSpecScalar
 
 instance : ∀ j, SampleableType ((pSpecRelay).Challenge j)
   | ⟨x, hj⟩ => by exact x.elim0
@@ -407,15 +405,29 @@ instance : ∀ i, SampleableType ((pSpecFinalSumcheckStep (L:=L)).Challenge i)
 instance : ∀ i, SampleableType ((pSpecCoreInteraction 𝔽q β (ϑ:=ϑ)
   (h_ℓ_add_R_rate := h_ℓ_add_R_rate)).Challenge i) := instSampleableTypeChallengeAppend
 
-/-- SampleableType instance for sDomain, constructed via its equivalence with a Fin type. -/
+/-- Sample a domain point by sampling its low-bit-first index uniformly. -/
 @[instance_reducible]
 def instSDomain {i : Fin r} (h_i : i < ℓ + 𝓡) :
-    SampleableType (sDomain 𝔽q β h_ℓ_add_R_rate i) :=
-  let T := sDomain 𝔽q β h_ℓ_add_R_rate i
-  haveI : Fintype T := fintype_sDomain 𝔽q β h_ℓ_add_R_rate i
-  haveI : Nonempty T := ⟨0⟩
-  haveI : DecidableEq T := Classical.decEq T
-  SampleableType.ofEquiv (e := (sDomainFinEquiv 𝔽q β h_ℓ_add_R_rate i (by omega)).symm)
+    SampleableType (sDomain 𝔽q β h_ℓ_add_R_rate i) where
+  selectElem := finToSDomainExecutable β i h_i <$> ($ᵗ Fin (2 ^ (ℓ + 𝓡 - i.val)))
+  evalDist_selectElem_eq_uniform := by
+    intro _ _
+    have h : finToSDomainExecutable (h_ℓ_add_R_rate := h_ℓ_add_R_rate) β i h_i =
+        (sDomainFinEquiv 𝔽q β h_ℓ_add_R_rate i h_i).symm :=
+      funext (finToSDomainExecutable_eq_finToSDomain β i h_i)
+    rw [h]
+    let sampler := SampleableType.ofEquiv (sDomainFinEquiv 𝔽q β h_ℓ_add_R_rate i h_i).symm
+    exact sampler.evalDist_selectElem_eq_uniform
+
+omit h_β₀_eq_1 [SampleableType L] [NeZero ℓ] [NeZero 𝓡] in
+/-- The executable sampler uses the same random query and point order as the basis sampler. -/
+lemma instSDomain_selectElem_eq {i : Fin r} (h_i : i < ℓ + 𝓡) :
+    (instSDomain 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) h_i).selectElem =
+      (SampleableType.ofEquiv (sDomainFinEquiv 𝔽q β h_ℓ_add_R_rate i h_i).symm).selectElem := by
+  change (finToSDomainExecutable (h_ℓ_add_R_rate := h_ℓ_add_R_rate) β i h_i <$> _) =
+    ((sDomainFinEquiv 𝔽q β h_ℓ_add_R_rate i h_i).symm <$> _)
+  congr 1
+  exact funext (finToSDomainExecutable_eq_finToSDomain β i h_i)
 
 instance : ∀ i, SampleableType ((pSpecQuery 𝔽q β γ_repetitions
   (h_ℓ_add_R_rate := h_ℓ_add_R_rate)).Challenge i)
@@ -436,5 +448,4 @@ instance : ∀ j, SampleableType ((fullPSpec 𝔽q β γ_repetitions (ϑ:=ϑ)
 
 end Pspec
 
-end
 end Binius.BinaryBasefold

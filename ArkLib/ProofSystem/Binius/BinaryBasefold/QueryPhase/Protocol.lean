@@ -18,6 +18,9 @@ public import ArkLib.Data.Misc.Basic
 Oracle-aware logic, prover, verifier, and reduction bundles for the final query round.
 Folding, completeness, and soundness proofs live in the corresponding sibling modules;
 the `QueryPhase` umbrella re-exports their public API.
+
+`queryOracleReductionExecutable` shares the reference prover and replaces the verifier's
+domain and folding operations with executable ones that run the same queries and checks.
 -/
 
 @[expose] public section
@@ -41,7 +44,6 @@ The final verification phase (proximity testing) as an oracle reduction.
       `V` defines `c_{i+ϑ} := fold(f^(i), r'_i, ..., r'_{i+ϑ-1})(v_{i+ϑ}, ..., v_{ℓ+R-1})`.
     `V` requires `c_ℓ ?= c`.
 -/
-noncomputable section
 open OracleSpec OracleComp
 open AdditiveNTT Polynomial MvPolynomial ProtocolSpec
 open Probability
@@ -74,11 +76,11 @@ oracle queries (querying committed codewords at fiber points).
 
 /-- The oracle-aware reduction logic step for the query phase.
 
-This encapsulates the pure logic of the query phase:
+This packages the query-phase checks and outputs:
 - `verifierCheck`: Runs oracle checks at the fiber evaluations
 - `verifierOut`: Returns `true` after the checks pass
 - `honestProverTranscript`: The honest transcript just receives the challenges
-- `proverOut`: The honest prover always outputs `(true, ())` -/
+- `proverOut`: The honest prover returns `true` with no output oracles and a unit witness -/
 noncomputable def queryPhaseLogicStep :
     OracleReduction.OracleAwareLogicStep
       -- oSpec is the base/shared oracle (empty for query phase - no random oracles)
@@ -115,7 +117,7 @@ noncomputable def queryPhaseLogicStep :
   -- Honest prover transcript: just receives the challenges
   honestProverTranscript := fun stmtIn _witIn _oStmtIn challenges =>
     FullTranscript.mk1 (challenges ⟨0, by rfl⟩)
-  -- Prover output: always outputs (true, ())
+  -- The prover returns `true` with a unit witness and no output oracles.
   proverOut := fun _stmtIn _witIn _oStmtIn _transcript =>
     ((true, fun i => Empty.elim i), ())
 
@@ -128,44 +130,36 @@ def QueryPhaseProverState : Fin (1 + 1) → Type := fun
     (∀ i, OracleStatement 𝔽q β (ϑ:=ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (Fin.last ℓ) i) × Unit ×
     (pSpecQuery 𝔽q β γ_repetitions (h_ℓ_add_R_rate := h_ℓ_add_R_rate)).Challenge ⟨0, by rfl⟩
 
-/-- The oracle prover for the final query phase.
-
-Uses components from `queryPhaseLogicStep` for consistency with the logic specification. -/
-noncomputable def queryOracleProver :
-  OracleProver
-    (oSpec := []ₒ)
-    (StmtIn := FinalSumcheckStatementOut (L:=L) (ℓ:=ℓ))
-    (OStmtIn := OracleStatement 𝔽q β (ϑ:=ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (
-    Fin.last ℓ))
-    (WitIn := Unit)
-    (StmtOut := Bool)
-    (OStmtOut := fun _ : Empty => Unit)
-    (WitOut := Unit)
-    (pSpec := pSpecQuery 𝔽q β γ_repetitions (h_ℓ_add_R_rate := h_ℓ_add_R_rate)) where
-  -- Prover state: tracks (stmtIn, oStmtIn, witIn) and optionally the challenges
+/-- Retain the final query challenge and return `true` with a unit witness and no output oracles. -/
+def queryOracleProver :
+    OracleProver
+      (oSpec := []ₒ)
+      (StmtIn := FinalSumcheckStatementOut (L := L) (ℓ := ℓ))
+      (OStmtIn := OracleStatement 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (Fin.last ℓ))
+      (WitIn := Unit)
+      (StmtOut := Bool)
+      (OStmtOut := fun _ : Empty => Unit)
+      (WitOut := Unit)
+      (pSpec := pSpecQuery 𝔽q β γ_repetitions (h_ℓ_add_R_rate := h_ℓ_add_R_rate)) where
   PrvState := QueryPhaseProverState 𝔽q β (ϑ:=ϑ) γ_repetitions (h_ℓ_add_R_rate := h_ℓ_add_R_rate)
   input := fun ⟨⟨stmtIn, oStmtIn⟩, witIn⟩ => (stmtIn, oStmtIn, witIn)
   sendMessage
   | ⟨0, h⟩ => nomatch h
   receiveChallenge
-  | ⟨0, _⟩ => fun ⟨stmtIn, oStmtIn, witIn⟩  => do
-    -- V sends all γ challenges v₁, ..., v_γ
-    pure (fun challenges => (stmtIn, oStmtIn, witIn, challenges))
-  output := fun ⟨stmtIn, oStmtIn, witIn, challenges⟩ => do
-    -- Build the transcript using the logic step's honestProverTranscript
-    let transcript := FullTranscript.mk1 (pSpec :=
-      pSpecQuery 𝔽q β γ_repetitions (h_ℓ_add_R_rate := h_ℓ_add_R_rate)) (challenges)
-    -- Delegate to proverOut from the logic step
-    pure (OracleReduction.LogicStep.proverOut
-      (queryPhaseLogicStep 𝔽q β (ϑ:=ϑ) γ_repetitions
-        (h_ℓ_add_R_rate := h_ℓ_add_R_rate)) stmtIn witIn oStmtIn transcript)
+  | ⟨0, _⟩ => fun ⟨stmtIn, oStmtIn, witIn⟩ =>
+    pure (fun queryPoints => (stmtIn, oStmtIn, witIn, queryPoints))
+  output := fun ⟨stmt, oracles, wit, points⟩ =>
+    let transcript := FullTranscript.mk1 (pSpec := pSpecQuery 𝔽q β γ_repetitions
+      (h_ℓ_add_R_rate := h_ℓ_add_R_rate)) points
+    -- Check the constant output against the logic step without evaluating its verifier.
+    let out : {v // v = (queryPhaseLogicStep 𝔽q β (ϑ := ϑ) γ_repetitions
+      (h_ℓ_add_R_rate := h_ℓ_add_R_rate)).proverOut stmt wit oracles transcript} :=
+      ⟨((true, fun i => Empty.elim i), ()), rfl⟩
+    pure out.val
 
-/-- The oracle verifier for the final query phase.
-
-Uses components from `queryPhaseLogicStep` for consistency with the logic specification:
-- `verifierCheck`: monadic check via `verifyQueryPhase`
-- `verifierOut`: pure output computation
-- The output has no oracles; `OracleProofVerifier.ofVerify` supplies that interface. -/
+/-- The oracle verifier for the final query phase. Run `queryPhaseLogicStep.verifierCheck`
+and produce `verifierOut` only if the checks pass.
+`OracleProofVerifier.ofVerify` supplies the empty output-oracle interface. -/
 noncomputable def queryOracleVerifier :
   OracleProofVerifier
     (oSpec := []ₒ)
@@ -198,6 +192,63 @@ noncomputable def queryOracleReduction :
     (queryOracleProver 𝔽q β (ϑ := ϑ) γ_repetitions)
     (queryOracleVerifier 𝔽q β (ϑ := ϑ) γ_repetitions)
 
+/-! ### Executable query phase -/
+
+/-- Run the repetitions in order with executable arithmetic. A failed guard returns `none`
+through `OptionT`; the verifier returns `true` only if all repetitions pass. -/
+def queryOracleVerifierExecutable :
+    OracleProofVerifier
+      (oSpec := []ₒ)
+      (Statement := FinalSumcheckStatementOut (L := L) (ℓ := ℓ))
+      (OStatement := OracleStatement 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate)
+        (Fin.last ℓ))
+      (pSpec := pSpecQuery 𝔽q β γ_repetitions (h_ℓ_add_R_rate := h_ℓ_add_R_rate)) :=
+  OracleProofVerifier.ofVerify fun stmtIn challenges => do
+    let queryPoints := challenges ⟨0, by rfl⟩
+    for rep in List.finRange γ_repetitions do
+      let _ ← checkSingleRepetitionExecutable 𝔽q β (ϑ := ϑ) γ_repetitions
+        (queryPoints rep) stmtIn stmtIn.finalConstant
+    return true
+
+/-- The executable verifier is exactly the specified verifier, including aborts and query order. -/
+lemma queryOracleVerifierExecutable_eq :
+    queryOracleVerifierExecutable 𝔽q β (ϑ := ϑ)
+        (h_ℓ_add_R_rate := h_ℓ_add_R_rate) γ_repetitions =
+      queryOracleVerifier 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) γ_repetitions := by
+  unfold queryOracleVerifierExecutable queryOracleVerifier
+  congr 1
+  funext stmtIn challenges
+  simp only [queryPhaseLogicStep, bind_assoc, pure_bind]
+  congr 1
+  congr 1
+  funext repetition state
+  exact congrArg (fun check => check >>= fun _ => pure (ForInStep.yield PUnit.unit))
+    (checkSingleRepetitionExecutable_eq 𝔽q β (ϑ := ϑ) γ_repetitions
+      (challenges ⟨0, by rfl⟩ repetition) stmtIn stmtIn.finalConstant)
+
+/-- The executable oracle reduction for the final query phase. -/
+def queryOracleReductionExecutable :
+    OracleReduction
+      (Oₛₒ := fun i : Empty => nomatch i)
+      (oSpec := []ₒ)
+      (StmtIn := FinalSumcheckStatementOut (L := L) (ℓ := ℓ))
+      (OStmtIn := OracleStatement 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (Fin.last ℓ))
+      (WitIn := Unit)
+      (StmtOut := Bool)
+      (OStmtOut := fun _ : Empty => Unit)
+      (WitOut := Unit)
+      (pSpec := pSpecQuery 𝔽q β γ_repetitions (h_ℓ_add_R_rate := h_ℓ_add_R_rate)) :=
+  OracleReduction.mk (Oₛₒ := fun i : Empty => nomatch i)
+    (queryOracleProver 𝔽q β (ϑ := ϑ) γ_repetitions)
+    (queryOracleVerifierExecutable 𝔽q β (ϑ := ϑ) γ_repetitions)
+
+/-- The executable reduction preserves the specified prover and verifier. -/
+lemma queryOracleReductionExecutable_eq :
+    queryOracleReductionExecutable 𝔽q β (ϑ := ϑ)
+        (h_ℓ_add_R_rate := h_ℓ_add_R_rate) γ_repetitions =
+      queryOracleReduction 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) γ_repetitions := by
+  simp only [queryOracleReductionExecutable, queryOracleReduction,
+    queryOracleVerifierExecutable_eq]
+
 end FinalQueryRoundIOR
-end
 end Binius.BinaryBasefold.QueryPhase

@@ -29,7 +29,6 @@ open Binius.BinaryBasefold RingSwitching Sumcheck.Structured
 
 open scoped NNReal
 
-noncomputable section
 namespace Binius.BinaryBasefold.Opening
 
 variable {r : ℕ} [NeZero r]
@@ -130,13 +129,13 @@ theorem strictInputRelation_eq :
 
 /-- The evaluation-claim opening: Binary Basefold at `evalMultiplier`. -/
 def openingVerifier (γ : ℕ) :=
-  ProductClaim.openingVerifier K β evalMultiplier (toProductClaim ∘ evalQuery) γ (ϑ := ϑ)
+  ProductClaim.openingVerifier K β evalMultiplierExecutable (toProductClaim ∘ evalQuery) γ (ϑ := ϑ)
     (h_rate := h_rate)
 
 /-- The honest evaluation-claim opening. -/
 def openingReduction (γ : ℕ) :=
-  ProductClaim.openingReduction K β evalMultiplier (toProductClaim ∘ evalQuery) witnessEquiv γ
-    (ϑ := ϑ) (h_rate := h_rate)
+  ProductClaim.openingReduction K β evalMultiplierExecutable (toProductClaim ∘ evalQuery)
+    witnessEquiv γ (ϑ := ϑ) (h_rate := h_rate)
 
 /-- Round-by-round knowledge soundness of the evaluation-claim opening. -/
 theorem openingVerifier_rbrKnowledgeSoundness (γ : ℕ) {σ : Type} (init : ProbComp σ)
@@ -185,8 +184,9 @@ def mlpWitnessEquiv : WitMLP L ℓ ≃ MultilinearPoly L ℓ where
   left_inv _ := rfl
   right_inv _ := rfl
 
-/-- The Binary Basefold multilinear opening protocol. -/
-def mliopcs (γ : ℕ) : MLIOPCS L ℓ where
+/-- The Binary Basefold multilinear opening protocol with its real-valued knowledge error.
+The `openingReduction` and `openingVerifier` execute without this error metadata. -/
+noncomputable def mliopcs (γ : ℕ) : MLIOPCS L ℓ where
   toAbstractOStmtIn := abstractInput K β (ϑ := ϑ) (h_rate := h_rate)
   numRounds := _
   pSpec := (!p[] : ProtocolSpec 0) ++ₚ fullPSpec K β γ (ϑ := ϑ)

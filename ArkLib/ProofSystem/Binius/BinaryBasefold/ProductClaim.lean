@@ -40,9 +40,9 @@ compatibility or with the exact encoding.
 An evaluation claim `s = t(r)` is the product claim at `A = eq̃(r, ·)` (`Opening`); the unrolled
 FRI-Binius protocol uses the ring-switching multiplier.
 
-The front-end reduction is noncomputable because the canonical witness is: prefix fixing of the
-residual polynomial and the folded codewords are noncomputable. The opening is noncomputable
-because the Binary Basefold phases are.
+The mathematical `initialWitness` uses abstract prefix fixing and novel-basis polynomial
+evaluation. The prover instead uses `initialWitnessExecutable`, which multiplies explicit
+coefficient supports and computes the first codeword by additive NTT.
 -/
 
 @[expose] public section
@@ -91,6 +91,37 @@ theorem sumcheckConsistencyProp_initialWitness_iff (ctx : Context) (target : L)
   simp only [initialWitness_H_val, eval_mul]
 
 variable [Fact (β 0 = 1)] [NeZero ℓ] {ϑ : ℕ} [NeZero ϑ] [Fact (ϑ ∣ ℓ)]
+
+section ExecutableWitness
+
+variable [DecidableEq K]
+
+/-- Initialize the prover with the original polynomial, its structured sum-check product,
+and its fast additive-NTT encoding. -/
+@[no_expose]
+def initialWitnessExecutable (ctx : Context) (t : MultilinearPoly L ℓ) :
+    Witness K β (h_ℓ_add_R_rate := h_rate) (ℓ := ℓ) 0 :=
+  let multiplier := multpoly ctx
+  { t := t
+    H := computeInitialSumcheckPolyExecutable ℓ t multiplier
+    f := firstOracleEncodingExecutable K β h_rate t }
+
+omit [NeZero ℓ] in
+/-- Executable initialization preserves all fields of the canonical mathematical witness. -/
+theorem initialWitnessExecutable_eq (ctx : Context) (t : MultilinearPoly L ℓ) :
+    initialWitnessExecutable K β multpoly (h_rate := h_rate) ctx t =
+      initialWitness K β multpoly (h_rate := h_rate) ctx t := by
+  have hH : fixPrefix ℓ 0 (computeInitialSumcheckPoly ℓ t (multpoly ctx)) Fin.elim0 =
+      computeInitialSumcheckPoly ℓ t (multpoly ctx) := by
+    apply Subtype.ext
+    exact MvPolynomial.fixFirstVariablesOfMQP_zero ℓ
+      (computeInitialSumcheckPoly ℓ t (multpoly ctx)).val
+  exact congrArg₂ (Witness.mk (𝔽q := K) (β := β) (h_ℓ_add_R_rate := h_rate) (i := 0) t)
+    ((computeInitialSumcheckPolyExecutable_eq ℓ t (multpoly ctx)).trans hH.symm)
+    ((firstOracleEncodingExecutable_eq K β h_rate t).trans
+      (getMidCodewords_zero K β (h_ℓ_add_R_rate := h_rate) t).symm)
+
+end ExecutableWitness
 
 /-- A relaxed round-`0` witness certifies the product claim for its own polynomial and the
 unique-radius compatibility of that polynomial with the committed first oracle. -/
@@ -190,16 +221,34 @@ def strictInputRelation : Set ((StmtIn × (∀ j, OracleStatement K β (ϑ := ϑ
 
 /-! ## Protocol definitions -/
 
-/-- The front end is the zero-message claim reduction (`ReduceClaim.oracleReduction`): it maps a
-statement to the initial statement of its claim and a witness to the canonical initial witness of
-its polynomial, and leaves the oracles unchanged. -/
-noncomputable def frontReduction := ReduceClaim.oracleReduction []ₒ
+/-- Initialize a round-zero product claim without sending a message or changing its oracles. -/
+def frontReductionWith (initWit : Context → MultilinearPoly L ℓ →
+    Witness K β (h_ℓ_add_R_rate := h_rate) (ℓ := ℓ) 0) := ReduceClaim.oracleReduction []ₒ
   (OStmtIn := OracleStatement K β (ϑ := ϑ) (h_ℓ_add_R_rate := h_rate) 0)
   (OStmtOut := OracleStatement K β (ϑ := ϑ) (h_ℓ_add_R_rate := h_rate) 0)
   (fun s : StmtIn => initialStatement (L := L) (ℓ := ℓ) (toClaim s).1 (toClaim s).2)
-  (fun s w => initialWitness K β multiplier.polynomial (h_rate := h_rate) (toClaim s).1
-    (witnessEquiv w))
+  (fun s w => initWit (toClaim s).1 (witnessEquiv w))
   (Function.Embedding.refl _) (fun _ => rfl) (fun _ => HEq.rfl)
+
+/-- The zero-message claim reduction builds the canonical round-zero witness and leaves the
+oracles unchanged. This specification does not require a normalized domain basis. -/
+noncomputable def frontReduction :=
+  frontReductionWith K β toClaim witnessEquiv (ϑ := ϑ) (h_rate := h_rate)
+    (initialWitness K β multiplier.polynomial)
+
+/-- The same adapter, computing its initial codeword by additive NTT. -/
+def frontReductionExecutable :=
+  frontReductionWith K β toClaim witnessEquiv (ϑ := ϑ) (h_rate := h_rate)
+    (initialWitnessExecutable K β multiplier.polynomial)
+
+omit [SampleableType L] [Fact (ϑ ∣ ℓ)] in
+/-- Replacing the canonical witness initializer by its executable implementation preserves the
+entire zero-message reduction. -/
+theorem frontReductionExecutable_eq :
+    frontReductionExecutable K β multiplier toClaim witnessEquiv (ϑ := ϑ) (h_rate := h_rate) =
+      frontReduction K β multiplier toClaim witnessEquiv (ϑ := ϑ) (h_rate := h_rate) :=
+  congrArg (frontReductionWith K β toClaim witnessEquiv (ϑ := ϑ) (h_rate := h_rate))
+    (funext fun ctx => funext fun t => initialWitnessExecutable_eq K β multiplier.polynomial ctx t)
 
 /-- The front-end verifier: it outputs the initial statement of the claim. -/
 def frontVerifier := ReduceClaim.oracleVerifier []ₒ
@@ -218,13 +267,13 @@ instance instMessageInterface (γ : ℕ) : ∀ j, OracleInterface
       (h_ℓ_add_R_rate := h_rate)).Message j) :=
   instOracleInterfaceMessageAppend
 
-noncomputable instance instChallengeSampleable (γ : ℕ) : ∀ j, SampleableType
+instance instChallengeSampleable (γ : ℕ) : ∀ j, SampleableType
     (((!p[] : ProtocolSpec 0) ++ₚ fullPSpec K β γ (ϑ := ϑ)
       (h_ℓ_add_R_rate := h_rate)).Challenge j) :=
   instSampleableTypeChallengeAppend
 
 /-- The front end followed by the full Binary Basefold verifier at `multiplier`. -/
-noncomputable def openingVerifier (γ : ℕ) := OracleVerifier.append
+def openingVerifier (γ : ℕ) := OracleVerifier.append
   (Stmt₃ := Bool) (OStmt₃ := fun _ : Empty => Unit)
   (Oₛ₃ := fun i : Empty => nomatch i)
   (frontVerifier K β toClaim (ϑ := ϑ) (h_rate := h_rate))
@@ -232,10 +281,10 @@ noncomputable def openingVerifier (γ : ℕ) := OracleVerifier.append
     (h_ℓ_add_R_rate := h_rate) (𝓑 := boolEmbedding L))
 
 /-- The honest front end followed by the full Binary Basefold reduction at `multiplier`. -/
-noncomputable def openingReduction (γ : ℕ) := OracleReduction.append
+def openingReduction (γ : ℕ) := OracleReduction.append
   (Stmt₃ := Bool) (Wit₃ := Unit) (OStmt₃ := fun _ : Empty => Unit)
   (Oₛ₃ := fun i : Empty => nomatch i)
-  (frontReduction K β multiplier toClaim witnessEquiv (ϑ := ϑ) (h_rate := h_rate))
+  (frontReductionExecutable K β multiplier toClaim witnessEquiv (ϑ := ϑ) (h_rate := h_rate))
   (FullBinaryBasefold.fullOracleReduction K β multiplier γ (ϑ := ϑ)
     (h_ℓ_add_R_rate := h_rate) (𝓑 := boolEmbedding L))
 
@@ -398,7 +447,9 @@ theorem openingReduction_perfectCompleteness (γ : ℕ) {σ : Type} (init : Prob
     (frontGuard K β toClaim)
     (Verifier.GuardedForm.ofEmpty _ (fun _ => (false, fun i => nomatch i)))
     (fun _ => Or.inl inferInstance)
-    (frontReduction_perfectCompleteness K β multiplier toClaim witnessEquiv relIn init impl hrel)
+    ((frontReductionExecutable_eq K β multiplier toClaim witnessEquiv (ϑ := ϑ)
+      (h_rate := h_rate)).symm ▸
+      frontReduction_perfectCompleteness K β multiplier toClaim witnessEquiv relIn init impl hrel)
     (fun st => FullBinaryBasefold.fullOracleReduction_perfectCompleteness K β multiplier γ
       (ϑ := ϑ) (h_ℓ_add_R_rate := h_rate) (𝓑 := boolEmbedding L)
       (init := pure st) (impl := impl))

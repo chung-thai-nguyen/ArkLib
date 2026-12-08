@@ -214,7 +214,6 @@ private theorem honest_repetition_pure (γ : ℕ)
         (γ_repetitions := γ) (ϑ := ϑ) k cur v stmt) : OptionT (OracleComp []ₒ) L)
       pure (ForInStep.yield next)) : OptionT (OracleComp []ₒ) L) = pure final := by
     simpa only [Fin.eta, OptionT.mk, OptionT.run, so, tr] using hloop
-  simp only [Fin.eta]
   rw [hloop', pure_bind]
   simp only [guard_eq, hcorrect, ↓reduceIte]
   rfl
@@ -333,8 +332,7 @@ theorem queryOracleReduction_perfectCompleteness (γ_repetitions : ℕ) {σ : Ty
   simp only [monadLift_self] at hx
   rw [support_map] at hx
   obtain ⟨chal, _, rfl⟩ := hx
-  simp only [queryPhaseLogicStep, map_pure, monadLift_pure,
-    pure_bind] at h_output
+  simp only [map_pure, monadLift_pure, pure_bind] at h_output
   let tr := FullTranscript.mk1 (pSpec := pSpecQuery 𝔽q β γ_repetitions
     (h_ℓ_add_R_rate := h_ℓ_add_R_rate)) chal
   have hstrict : ((stmtIn, oStmtIn), ()) ∈ strictFinalSumcheckRelOut 𝔽q β (ϑ := ϑ) := by

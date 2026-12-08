@@ -48,15 +48,14 @@ def nextStatement (stmt : Statement Context C (Fin.last m)) (v : C) : Context ×
 /-- The honest prover preserves the packed polynomial and commitment oracle. -/
 def proverForOracles {ι : Type} (OStmt : ι → Type) :
     OracleProver []ₒ (Statement Context C (Fin.last m)) OStmt
-    P⦃≤ 1⦄[X Fin m] (Context × ((Fin m → C) × C)) OStmt P⦃≤ 1⦄[X Fin m] (pSpec C) where
-  PrvState _ := ((Statement Context C (Fin.last m)) × (∀ j, OStmt j)) ×
-    P⦃≤ 1⦄[X Fin m]
-  input := id
-  sendMessage
-    | ⟨0, _⟩ => fun st => pure (aeval st.1.1.challenges st.2.val, st)
-  receiveChallenge
-    | ⟨0, h⟩ => nomatch h
-  output st := pure ((nextStatement st.1.1 (aeval st.1.1.challenges st.2.val), st.1.2), st.2)
+    P⦃≤ 1⦄[X Fin m] (Context × ((Fin m → C) × C)) OStmt P⦃≤ 1⦄[X Fin m] (pSpec C) :=
+  messageRoundOracleProver
+    (prepare := fun input =>
+      let ((stmtIn, _), witIn) := input
+      (aeval stmtIn.challenges witIn.val, input))
+    (finish := fun ((stmtIn, oStmtIn), witIn) =>
+      let packedValue := aeval stmtIn.challenges witIn.val
+      ((nextStatement stmtIn packedValue, oStmtIn), witIn))
 
 /-- Send the packed evaluation with unchanged oracle values. -/
 def prover := proverForOracles (P := P) (C := C) (Context := Context) (m := m) pc.OStmt
@@ -142,16 +141,15 @@ theorem prover_run (stmt : Statement Context C (Fin.last m)) (ost : ∀ j, pc.OS
     (prover pc).run (stmt, ost) p =
       pure (transcript (aeval stmt.challenges p.val),
         (nextStatement stmt (aeval stmt.challenges p.val), ost), p) := by
-  have h0 : (pSpec C).dir 0 = .P_to_V := rfl
-  simp only [Prover.run, Prover.runToRound, Fin.induction_one,
-    Prover.processRound_of_dir_eq_P_to_V 0 h0]
-  simp only [prover, proverForOracles, pure_bind, liftM_pure]
-  congr 1
-  apply Prod.ext
-  · funext i
-    fin_cases i
-    rfl
-  · rfl
+  exact messageRoundOracleProver_run (oSpec := []ₒ) (OStmt := pc.OStmt) (Msg := C)
+    (WitIn := P⦃≤ 1⦄[X Fin m]) (WitOut := P⦃≤ 1⦄[X Fin m])
+    (prepare := fun input =>
+      let ((stmtIn, _), witIn) := input
+      (aeval stmtIn.challenges witIn.val, input))
+    (finish := fun ((stmtIn, oStmtIn), witIn) =>
+      let packedValue := aeval stmtIn.challenges witIn.val
+      ((nextStatement stmtIn packedValue, oStmtIn), witIn))
+    stmt ost p
 
 open scoped Classical in
 /-- Complete execution retains failure and the true forwarded value. -/

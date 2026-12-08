@@ -63,6 +63,20 @@ reindexing `booleanHypercubeBasis` of `β`. -/
 def biniusProfile : RingSwitching.RingSwitchingProfile K L κ :=
   RingSwitching.tensorProductProfile κ K L (booleanHypercubeBasis κ L K β)
 
+omit [NeZero κ] [Fintype L] [DecidableEq L] [SampleableType L] in
+/-- The profile uses the original basis vectors at the corresponding Boolean indices. -/
+theorem biniusProfile_basis_eq :
+    (⇑(biniusProfile κ L K β).basis : (Fin κ → Fin 2) → L) = ⇑β ∘ finFunctionFinEquiv := by
+  change ⇑(booleanHypercubeBasis κ L K β) = _
+  simp only [booleanHypercubeBasis, Basis.coe_reindex, hypercubeEquivFin, Equiv.symm_symm]
+
+omit [NeZero κ] [Fintype L] [DecidableEq L] [SampleableType L] in
+/-- A profile coordinate is the original basis coordinate at the corresponding Boolean index. -/
+theorem biniusProfile_basis_repr_eq (x : L) (u : Fin κ → Fin 2) :
+    (biniusProfile κ L K β).basis.repr x u = β.repr x (finFunctionFinEquiv u) := by
+  change (booleanHypercubeBasis κ L K β).repr x u = _
+  simp only [booleanHypercubeBasis, Basis.repr_reindex_apply, hypercubeEquivFin, Equiv.symm_symm]
+
 variable [Algebra (ZMod 2) L]
 variable {r : ℕ} [NeZero r] (b : Basis (Fin r) (ZMod 2) L)
 variable (ℓ' 𝓡 ϑ : ℕ) [NeZero ℓ'] [NeZero 𝓡] [NeZero ϑ] [Fact (ϑ ∣ ℓ')]

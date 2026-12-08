@@ -45,11 +45,10 @@ variable [Algebra (ZMod 2) L] {r : ℕ} [NeZero r] (b : Basis (Fin r) (ZMod 2) L
 variable {ℓ' R ϑ : ℕ} [NeZero ℓ'] [NeZero R] [NeZero ϑ] [Fact (ϑ ∣ ℓ')]
 variable (h_rate : ℓ' + R < r)
 
-/-- The batching head followed by the Binary Basefold opening wire. -/
+/-- The abstract tensor batching message and challenge followed by `openingWire`, without a
+separate ring-switching sum-check. -/
 noncomputable abbrev pSpec (γ : ℕ) :=
-  TensorPrefix.headPSpec (biniusProfile κ L K β) ++ₚ
-    ((!p[] : ProtocolSpec 0) ++ₚ BinaryBasefold.fullPSpec (ZMod 2) b γ
-      (ϑ := ϑ) (h_ℓ_add_R_rate := h_rate))
+  TensorPrefix.headPSpec (biniusProfile κ L K β) ++ₚ openingWire (ZMod 2) b (ϑ := ϑ) h_rate γ
 
 /-- The batching loss on the head's challenge, then the errors of the Binary Basefold opening. -/
 noncomputable def fullError (γ : ℕ) :

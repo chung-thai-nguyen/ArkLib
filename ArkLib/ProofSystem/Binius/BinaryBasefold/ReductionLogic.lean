@@ -48,7 +48,6 @@ The oracle reductions built from these steps are in `Steps/`.
 
 namespace Binius.BinaryBasefold
 
-noncomputable section
 open OracleSpec OracleComp ProtocolSpec Finset AdditiveNTT Polynomial MvPolynomial
 open scoped NNReal
 
@@ -107,11 +106,11 @@ def foldStepLogic (i : Fin ℓ) :
     let msg : ↥L⦃≤ 2⦄[X] := foldProverComputeMsg (L := L) 𝔽q β
       (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (𝓑 := 𝓑) i witIn
     FullTranscript.mk2 msg (chal ⟨1, rfl⟩)
-  proverOut := fun s w o t =>
-    let h_i : (pSpecFold (L := L)).«Type» 0 := t ⟨0, by omega⟩
-    let r_i' : (pSpecFold (L := L)).«Type» 1 := t ⟨1, by omega⟩
-    getFoldProverFinalOutput 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) i
-      (s, o, w, h_i, r_i')
+  proverOut := fun stmtIn witIn oStmtIn tr =>
+    let h_i : (pSpecFold (L := L)).«Type» 0 := tr ⟨0, by omega⟩
+    let r_i' : (pSpecFold (L := L)).«Type» 1 := tr ⟨1, by omega⟩
+    getFoldProverFinalOutputExecutable 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) i
+      (stmtIn, oStmtIn, witIn, h_i, r_i')
 
 omit [SampleableType L] [DecidableEq 𝔽q] h_β₀_eq_1 in
 /-- The fold step is strongly complete: from the strict round relation at `i`, the honest round
@@ -124,6 +123,8 @@ lemma foldStepLogic_isStronglyComplete (i : Fin ℓ) :
   intro stmtIn witIn oStmtIn challenges h_relIn
   let step := (foldStepLogic 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (𝓑 := 𝓑)
       (multpoly := multpoly) i)
+  let msg := foldProverComputeMsg 𝔽q β (𝓑 := 𝓑) i witIn
+  let challenge : L := challenges ⟨1, rfl⟩
   let transcript := step.honestProverTranscript stmtIn witIn oStmtIn challenges
   let verifierStmtOut := step.verifierOut stmtIn transcript
   let verifierOStmtOut := step.materializeOutput oStmtIn transcript
@@ -137,9 +138,11 @@ lemma foldStepLogic_isStronglyComplete (i : Fin ℓ) :
   have h_sumcheck_cons : sumcheckConsistencyProp (SumcheckDomain.uniform 𝓑 _)
       stmtIn.sumcheck_target witIn.H :=
     h_relIn.1
+  have h_msg : msg = getSumcheckRoundPoly ℓ (SumcheckDomain.uniform 𝓑 ℓ) i witIn.H :=
+    Sumcheck.Structured.getSumcheckRoundPolyExecutable_eq ℓ (SumcheckDomain.uniform 𝓑 ℓ) i witIn.H
   have h_VCheck_passed : step.verifierCheck stmtIn transcript := by
-    simp only [step, foldStepLogic, foldVerifierCheck, foldProverComputeMsg]
-    rw [h_sumcheck_cons]
+    change msg.val.eval (𝓑 0) + msg.val.eval (𝓑 1) = stmtIn.sumcheck_target
+    rw [h_msg, h_sumcheck_cons]
     exact Sumcheck.Structured.eval_add_eval_getSumcheckRoundPoly ℓ 𝓑 i witIn.H
   have hStmtOut_eq : proverStmtOut = verifierStmtOut := by
     change (step.proverOut stmtIn witIn oStmtIn transcript).1.1 = step.verifierOut stmtIn transcript
@@ -163,10 +166,10 @@ lemma foldStepLogic_isStronglyComplete (i : Fin ℓ) :
     simp only [Fin.val_succ]
     constructor
     · -- Part 2.1: sumcheck consistency
-      unfold sumcheckConsistencyProp
-      dsimp only [verifierStmtOut, proverWitOut, proverOutput]
-      simp only [step, foldStepLogic, foldVerifierStmtOut, getFoldProverFinalOutput, transcript]
-      exact (Sumcheck.Structured.sum_projectToNextSumcheckPoly_uniform ℓ 𝓑 i _ _).symm
+      change msg.val.eval challenge = ∑ x ∈ (SumcheckDomain.uniform 𝓑 (ℓ - i.succ)).cube,
+        (Sumcheck.Structured.projectToNextSumcheckPolyExecutable ℓ i witIn.H challenge).val.eval x
+      rw [h_msg, Sumcheck.Structured.projectToNextSumcheckPolyExecutable_eq]
+      exact (Sumcheck.Structured.sum_projectToNextSumcheckPoly_uniform ℓ 𝓑 i witIn.H challenge).symm
     · -- Part 2.2: StrictOracleWitnessConsistent
       simp only [Fin.val_castSucc] at h_relIn
       have h_oracleWitConsistency_In := h_relIn.2
@@ -181,12 +184,19 @@ lemma foldStepLogic_isStronglyComplete (i : Fin ℓ) :
         dsimp only [Fin.val_succ, proverWitOut, proverOutput, step,
           foldStepLogic, verifierStmtOut]
         constructor
-        · rw [h_H_In]
-          exact (Sumcheck.Structured.fixPrefix_initial_succ ℓ witIn.t _ i _ _).symm
-        · rw [h_f_In]
+        · change Sumcheck.Structured.projectToNextSumcheckPolyExecutable ℓ i witIn.H challenge =
+            MvPolynomial.fixPrefix ℓ i.succ (computeInitialSumcheckPoly ℓ witIn.t
+              (multpoly stmtIn.ctx)) (Fin.snoc stmtIn.challenges challenge)
+          rw [h_H_In, Sumcheck.Structured.projectToNextSumcheckPolyExecutable_eq]
+          exact (Sumcheck.Structured.fixPrefix_initial_succ ℓ witIn.t _ i _ challenge).symm
+        · change iteratedFoldExecutable 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate)
+            ⟨i, by omega⟩ 1 (destIdx := ⟨i.succ, by omega⟩) (by simp only [Fin.val_succ])
+            (by simp only; omega) witIn.f (fun _ => challenge) =
+              getMidCodewords 𝔽q β witIn.t (Fin.snoc stmtIn.challenges challenge)
+          rw [h_f_In, iteratedFoldExecutable_eq]
           exact (getMidCodewords_succ 𝔽q β
             (h_ℓ_add_R_rate := h_ℓ_add_R_rate) witIn.t i stmtIn.challenges
-            (transcript.challenges ⟨1, by rfl⟩)).symm
+            challenge).symm
       · -- Component 2: StrictOracleFoldingConsistent
         have h_oracleIdx_eq : (OracleFrontierIndex.mkFromStmtIdx i.castSucc).val
           = (OracleFrontierIndex.mkFromStmtIdxCastSuccOfSucc i).val := by rfl
@@ -211,7 +221,7 @@ namespace CoreInteraction
 
 /-- The output oracles of the commit verifier as a simulation: the old oracles are queried as
 themselves, and the last one is answered by the sent oracle. -/
-noncomputable def commitOutputSimulation (i : Fin ℓ) (hCR : IsCommitmentRound ℓ ϑ i) :
+def commitOutputSimulation (i : Fin ℓ) (hCR : IsCommitmentRound ℓ ϑ i) :
     OracleOutputSimulation []ₒ
       (OracleStatement 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) i.castSucc)
       (OracleStatement 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate) i.succ)
@@ -337,9 +347,7 @@ lemma strictOracleFoldingConsistent_commitStepLogic
   --    (when IsCommitmentRound)
   -- Simplify the step definitions
   intro step transcript verifierStmtOut verifierOStmtOut
-  let P₀: L[X]_(2 ^ ℓ) := polynomialFromNovelCoeffsF₂ 𝔽q β ℓ (by omega)
-    (fun ω => witIn.t.val.eval (bitsOfIndex ω))
-  let f₀ := polyToOracleFunc 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (domainIdx := 0) (P := P₀)
+  let f₀ := firstOracleEncoding 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) witIn.t
   have h_wit_f_eq : witIn.f = getMidCodewords 𝔽q β witIn.t stmtIn.challenges :=
     h_wit_struct_In.2
   -- Oracle extension: verifierOStmtOut = snocOracle oStmtIn witIn.f
@@ -396,12 +404,10 @@ lemma strictOracleFoldingConsistent_commitStepLogic
       (h_destIdx_le := by simp only [oracle_index_le_ℓ])
       (h_destIdx_eq_destIdx' := by simp only [Fin.val_succ, Fin.mk.injEq]; exact h_domain_idx_eq)
       (f := f₀) (r_challenges := stmtIn.challenges)
-    dsimp only [f₀, P₀] at h_cast_elim
-    unfold polyToOracleFunc at h_cast_elim
+    dsimp only [f₀] at h_cast_elim
     rw [← h_cast_elim]
     unfold getFoldingChallenges
     rw [←h_challenges_eq]
-    unfold polyToOracleFunc
     have h_cast_elim2 := iteratedFold_congr_steps_index 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate)
       (i := 0) (steps := i.succ) (steps' := j.val * ϑ)
       (destIdx := ⟨oraclePositionToDomainIndex ℓ ϑ j, by omega⟩)
@@ -411,8 +417,7 @@ lemma strictOracleFoldingConsistent_commitStepLogic
         exact h_domain_idx_eq)
       (h_destIdx_le := by simp only [oracle_index_le_ℓ])
       (f := f₀) (r_challenges := stmtIn.challenges)
-    dsimp only [f₀, P₀] at h_cast_elim2
-    unfold polyToOracleFunc at h_cast_elim2
+    dsimp only [f₀] at h_cast_elim2
     rw [h_cast_elim2]
     dsimp only [Fin.val_succ, Fin.take_apply, Fin.castLE_refl]
     congr 1
@@ -613,10 +618,7 @@ lemma iteratedFold_lastOracle_eq_finalConstant
   let k := start.val
   have hsteps : k + ϑ = ℓ := lastBlockEnd_val
     (r := r) (ℓ := ℓ) (𝓡 := 𝓡) (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate)
-  let P₀ : L[X]_(2 ^ ℓ) := polynomialFromNovelCoeffsF₂ 𝔽q β ℓ (by omega)
-    (fun ω => witIn.t.val.eval (bitsOfIndex ω))
-  let f₀ := polyToOracleFunc 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate)
-    (domainIdx := 0) P₀
+  let f₀ := firstOracleEncoding 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) witIn.t
   have hlast : getLastOracle 𝔽q β (ϑ := ϑ) (destIdx := start)
       (h_destIdx := lastBlockStart_val_eq_getLastOracleDomainIndex) oStmtIn =
       iteratedFold 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (i := 0) (steps := k) (destIdx := start)
@@ -651,14 +653,15 @@ lemma iteratedFold_lastOracle_eq_finalConstant
       (h_destIdx := by simp [k]) (h_destIdx_le := by dsimp [start]; rw [lastBlockStart_val]; omega)
       f₀ (Fin.take k (by change k ≤ ℓ; omega) stmtIn.challenges))
     (fun j => stmtIn.challenges ⟨k + j.val, by change k + j.val < ℓ; omega⟩) y = _
-  rw [hsplit, iteratedFold_to_level_ℓ_eval 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (t := witIn.t)
+  rw [hsplit]
+  dsimp only [f₀]
+  rw [iteratedFold_to_level_ℓ_eval 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (t := witIn.t)
     (h_destIdx := by dsimp [dest]; rw [lastBlockEnd_val])]
   rw [h_witness]
   dsimp only [getMidCodewords]
   have hconstant := iteratedFold_to_level_ℓ_eval 𝔽q β
     (h_ℓ_add_R_rate := h_ℓ_add_R_rate) witIn.t ⟨ℓ, by omega⟩ rfl stmtIn.challenges
   dsimp only at hconstant
-  unfold polyToOracleFunc at hconstant
   exact (congr_fun hconstant ⟨0, by simp only [zero_mem]⟩).symm
 
 omit [SampleableType L] [DecidableEq 𝔽q] in
@@ -769,8 +772,7 @@ lemma finalSumcheckStepLogic_isStronglyComplete :
     refine ⟨?_, ?_⟩
     · -- Component 1: OracleFoldingConsistent
       use t
-      simp only [SetLike.coe_mem, exists_const]
-      exact h_oracle_folding_In
+      exact ⟨t.property, h_oracle_folding_In⟩
     · -- Component 2: finalOracleFoldingConsistency
       funext y
       classical
@@ -790,5 +792,4 @@ lemma finalSumcheckStepLogic_isStronglyComplete :
 
 end FinalSumcheckStep
 end SingleIteratedSteps
-end
 end Binius.BinaryBasefold

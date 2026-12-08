@@ -49,7 +49,6 @@ sends the constant `c := f⁽ˡ⁾(0, …, 0)` and the verifier checks `s_ℓ = 
 @[expose] public section
 
 namespace Binius.BinaryBasefold.CoreInteraction
-noncomputable section
 open OracleSpec OracleComp ProtocolSpec Finset AdditiveNTT Polynomial MvPolynomial
 open Binius.BinaryBasefold
 open scoped NNReal
@@ -132,7 +131,7 @@ theorem coreInteractionOracleReduction_perfectCompleteness :
 
 /-- The round-by-round knowledge error of the core interaction: that of the sum-check-and-fold
 rounds. The final sum-check step has no challenge. -/
-def coreInteractionOracleRbrKnowledgeError :
+noncomputable def coreInteractionOracleRbrKnowledgeError :
     (pSpecCoreInteraction 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate)).ChallengeIdx →
       ℝ≥0 :=
   Sum.elim (sumcheckFoldKnowledgeError (L := L) 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate))
@@ -266,7 +265,7 @@ private lemma sum_nonLastBlocksRbrKnowledgeError :
     (Finset.sum_congr rfl fun bIdx _ => sum_nonLastSingleBlockRbrKnowledgeError 𝔽q β bIdx)
 
 /-- The geometric-series coefficient `ϑ / (2^ϑ - 1)` in the aggregate folding bound. -/
-def foldingBlockFactor (ϑ : ℕ) : ℝ≥0 :=
+noncomputable def foldingBlockFactor (ϑ : ℕ) : ℝ≥0 :=
   (ϑ : ℝ≥0) / ((2 : ℝ≥0) ^ ϑ - 1)
 
 theorem foldingBlockFactor_le_one (ϑ : ℕ) : foldingBlockFactor ϑ ≤ 1 := by
@@ -387,5 +386,4 @@ theorem coreInteractionOracleReduction_perfectCompleteness_and_knowledgeSoundnes
 
 end CoreInteractionPhaseReduction
 
-end
 end Binius.BinaryBasefold.CoreInteraction

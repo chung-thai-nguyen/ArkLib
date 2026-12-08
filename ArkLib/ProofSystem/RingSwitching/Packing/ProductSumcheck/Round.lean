@@ -52,26 +52,20 @@ def nextStatement (stmt : Statement Context C i.castSucc) (g : C⦃≤ 2⦄[X]) 
     Statement Context C i.succ := ⟨stmt.ctx, Fin.snoc stmt.challenges c, g.val.eval c⟩
 
 /-- The first two states keep the original input and polynomial; the last also records c. -/
-def OracleState {ι : Type} (OStmt : ι → Type) : Fin 3 → Type
-  | ⟨0, _⟩ => (Statement Context C i.castSucc × (∀ j, OStmt j)) × P⦃≤ 1⦄[X Fin m]
-  | ⟨1, _⟩ => (Statement Context C i.castSucc × (∀ j, OStmt j)) × P⦃≤ 1⦄[X Fin m]
-  | ⟨2, _⟩ => ((Statement Context C i.castSucc × (∀ j, OStmt j)) ×
-      P⦃≤ 1⦄[X Fin m]) × C
+def OracleState {ι : Type} (OStmt : ι → Type) : Fin 3 → Type :=
+  let Input := (Statement Context C i.castSucc × (∀ j, OStmt j)) × P⦃≤ 1⦄[X Fin m]
+  scalarRoundProverState Input Input C
 
 /-- The honest round algorithm depends only on the oracle family, independently of compatibility. -/
 def proverForOracles {ι : Type} (OStmt : ι → Type) :
     OracleProver []ₒ (Statement Context C i.castSucc) OStmt P⦃≤ 1⦄[X Fin m]
-    (Statement Context C i.succ) OStmt P⦃≤ 1⦄[X Fin m] (pSpec C) where
-  PrvState := OracleState (P := P) (C := C) (Context := Context) i OStmt
-  input := id
-  sendMessage
-    | ⟨0, _⟩ => fun st => pure (honestMessage multiplier i st.1.1 st.2, st)
-    | ⟨1, h⟩ => fun _ => nomatch h
-  receiveChallenge
-    | ⟨0, h⟩ => nomatch h
-    | ⟨1, _⟩ => fun st => pure fun c => (st, c)
-  output := fun (((stmt, ost), p), c) =>
-    pure ((nextStatement i stmt (honestMessage multiplier i stmt p) c, ost), p)
+    (Statement Context C i.succ) OStmt P⦃≤ 1⦄[X Fin m] (pSpec C) :=
+  scalarRoundOracleProver
+    (prepare := fun input =>
+      let ((stmtIn, _), witIn) := input
+      (honestMessage multiplier i stmtIn witIn, input))
+    (finish := fun ((stmtIn, oStmtIn), witIn) c =>
+      ((nextStatement i stmtIn (honestMessage multiplier i stmtIn witIn) c, oStmtIn), witIn))
 
 /-- The honest state family at a fixed commitment oracle interface. -/
 abbrev ProverState := OracleState (P := P) (C := C) (Context := Context) i pc.OStmt

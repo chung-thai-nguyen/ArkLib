@@ -7,6 +7,7 @@ module
 
 
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.Basic
+public import CompPoly.Multivariate.Operations
 
 /-!
 # Binary Basefold relations and bad-event layer
@@ -25,11 +26,6 @@ with our UDR predicate, and its theorem is not our round-by-round knowledge-soun
 -/
 
 @[expose] public section
-
-
-
-
-noncomputable section
 namespace Binius.BinaryBasefold
 
 open OracleSpec OracleComp ProtocolSpec Finset AdditiveNTT Polynomial MvPolynomial
@@ -109,30 +105,77 @@ def OracleFoldingConsistent (i : Fin (ℓ + 1)) (challenges : Fin i → L)
   )
 
 /-- The multilinear equality polynomial at the given evaluation point. -/
-def eqMultiplier (r : Fin ℓ → L) : MultilinearPoly L ℓ :=
+noncomputable def eqMultiplier (r : Fin ℓ → L) : MultilinearPoly L ℓ :=
   ⟨MvPolynomial.eqPolynomial r, by simp only [eqPolynomial_mem_restrictDegree]⟩
 
 /-- The multiplier of a multilinear evaluation claim: `eq(r, X)` at the evaluation point `r` of
 the context, evaluated by `eqTilde r`. Its product sum-check proves `t(r)`, since
 `∑_{y ∈ {0,1}^ℓ} eq(r, y) t(y) = t(r)`. -/
-def evalMultiplier : Multiplier (SumcheckBaseContext L ℓ) L ℓ where
+noncomputable def evalMultiplier : Multiplier (SumcheckBaseContext L ℓ) L ℓ where
   polynomial ctx := eqMultiplier ctx.t_eval_point
   evaluate ctx r' := eqTilde ctx.t_eval_point r'
   evaluate_eq _ _ := rfl
 
-/-- Fold the encoded witness polynomial through all challenges of the current round. -/
-def getMidCodewords {i : Fin (ℓ + 1)} (t : L⦃≤ 1⦄[X Fin ℓ])
+private def eqMultiplierPoly (r : Fin ℓ → L) : MvPolynomial (Fin ℓ) L :=
+  CPoly.fromCMvPolynomial (∏ i,
+    ((1 - CPoly.CMvPolynomial.C (r i)) * (1 - CPoly.CMvPolynomial.X i) +
+      CPoly.CMvPolynomial.C (r i) * CPoly.CMvPolynomial.X i))
+
+omit [Fintype L] [NeZero ℓ] in
+private theorem eqMultiplierPoly_eq (r : Fin ℓ → L) : eqMultiplierPoly r = eqPolynomial r := by
+  unfold eqMultiplierPoly
+  rw [CPoly.CMvPolynomial.fromCMvPolynomial_prod, eqPolynomial_expanded]
+  apply Finset.prod_congr rfl
+  intro i _
+  simp only [sub_eq_add_neg, CPoly.map_add, CPoly.map_mul, CPoly.map_neg, CPoly.map_one,
+    CPoly.CMvPolynomial.fromCMvPolynomial_C, CPoly.CMvPolynomial.fromCMvPolynomial_X]
+
+/-- Construct the equality polynomial on explicit coefficient supports. -/
+@[no_expose]
+def evalMultiplierImpl : Multiplier (SumcheckBaseContext L ℓ) L ℓ where
+  polynomial ctx := ⟨eqMultiplierPoly ctx.t_eval_point, by
+    rw [eqMultiplierPoly_eq]; exact eqPolynomial_mem_restrictDegree _⟩
+  evaluate ctx r' := eqTilde ctx.t_eval_point r'
+  evaluate_eq ctx r' := by
+    change _ = (eqMultiplierPoly _).eval _
+    rw [eqMultiplierPoly_eq]
+    rfl
+
+/-- Specialize the equality multiplier to executable openings. The compiler builds the
+polynomial on explicit coefficient supports using the supplied decidable equality. -/
+noncomputable def evalMultiplierExecutable {L : Type} [Field L] [DecidableEq L] {ℓ : ℕ} :
+    Multiplier (SumcheckBaseContext L ℓ) L ℓ := evalMultiplier
+
+/-- Compute the specialized multiplier using the coefficient representation. -/
+@[csimp] theorem evalMultiplierExecutable_eq_impl :
+    @evalMultiplierExecutable = @evalMultiplierImpl := by
+  funext L _ _ ℓ
+  unfold evalMultiplierExecutable evalMultiplierImpl evalMultiplier
+  congr 1
+  funext ctx
+  exact Subtype.ext (eqMultiplierPoly_eq ctx.t_eval_point).symm
+
+/-- Fold the encoded witness polynomial through the current challenges. This mathematical
+reference uses the novel-basis polynomial construction. The honest prover instead folds the
+current word once in `getFoldProverFinalOutputExecutable`. -/
+noncomputable def getMidCodewords {i : Fin (ℓ + 1)} (t : L⦃≤ 1⦄[X Fin ℓ])
     (challenges : Fin i → L) : (sDomain 𝔽q β h_ℓ_add_R_rate (i := ⟨i, by omega⟩) → L) :=
-  let P₀ : L⦃< 2^ℓ⦄[X] := polynomialFromNovelCoeffsF₂ 𝔽q β ℓ (h_ℓ := by omega)
-    (a := fun ω => t.val.eval (bitsOfIndex ω))
-  let f₀ : (sDomain 𝔽q β h_ℓ_add_R_rate 0) → L := fun x => P₀.val.eval x.val
   let fᵢ := iteratedFold 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate)
     (i := 0) (steps := i) (destIdx := ⟨i, by omega⟩)
     (h_destIdx := by simp only [Fin.coe_ofNat_eq_mod, zero_mod, zero_add])
     (h_destIdx_le := by simp only; omega)
-    (f := f₀)
+    (f := firstOracleEncoding 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) t)
     (r_challenges := challenges)
   fun x => fᵢ x
+
+omit [DecidableEq 𝔽q] h_β₀_eq_1 [NeZero ℓ] in
+/-- Before any fold challenge, the honest word is the initial encoding. -/
+theorem getMidCodewords_zero (t : MultilinearPoly L ℓ) :
+    getMidCodewords 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (i := 0) t Fin.elim0 =
+      firstOracleEncoding 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) t := by
+  exact iteratedFold_zero_steps 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) 0
+    (destIdx := 0) (by simp) (by simp)
+    (f := firstOracleEncoding 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) t) Fin.elim0
 
 omit [DecidableEq 𝔽q] h_β₀_eq_1 [NeZero ℓ] in
 /-- Advancing the honest codeword by one round is a single fold at the next challenge. -/
@@ -153,9 +196,7 @@ lemma getMidCodewords_succ (t : L⦃≤ 1⦄[X Fin ℓ]) (i : Fin ℓ)
       (h_midIdx := by simp)
       (h_destIdx := by simp [Fin.val_succ])
       (h_destIdx_le := by simp only; omega)
-      (f := fun x =>
-        (polynomialFromNovelCoeffsF₂ 𝔽q β ℓ (h_ℓ := by omega)
-          (a := fun ω => t.val.eval (bitsOfIndex ω))).val.eval x.val)
+      (f := firstOracleEncoding 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) t)
       (r_challenges₁ := challenges) (r_challenges₂ := fun _ => r_i')).symm
   rw [Fin.append_right_eq_snoc] at h_trans
   exact h_trans
@@ -209,12 +250,40 @@ noncomputable def getFoldProverFinalOutput (i : Fin ℓ)
     (h_ℓ_add_R_rate := h_ℓ_add_R_rate) i.castSucc j := oStmtIn
   exact ⟨⟨stmtOut, oStmtOut⟩, witOut⟩
 
+/-- Restrict the residual polynomial and fold the witness word with executable arithmetic. -/
+@[reducible]
+def getFoldProverFinalOutputExecutable (i : Fin ℓ)
+    (state : FoldProverState 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate)
+      i 2 (Context := Context)) :
+    (Statement (L := L) Context i.succ ×
+      (∀ j, OracleStatement 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) ϑ i.castSucc j)) ×
+      Witness (L := L) 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) i.succ :=
+  let (stmt, oracles, witness, msg, challenge) := state
+  let nextStmt : Statement (L := L) Context i.succ :=
+    ⟨msg.val.eval challenge, Fin.snoc stmt.challenges challenge, stmt.ctx⟩
+  let nextWord := iteratedFoldExecutable 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate)
+    (i := ⟨i, by omega⟩) (steps := 1) (destIdx := ⟨i.succ, by omega⟩)
+    (h_destIdx := by simp) (h_destIdx_le := by simp) witness.f (fun _ => challenge)
+  ((nextStmt, oracles),
+    ⟨witness.t, Sumcheck.Structured.projectToNextSumcheckPolyExecutable ℓ i witness.H challenge,
+      nextWord⟩)
+
+omit [DecidableEq 𝔽q] h_β₀_eq_1 hdiv in
+/-- Both updates return the same statement, oracles and witness for every final prover state. -/
+theorem getFoldProverFinalOutputExecutable_eq (i : Fin ℓ)
+    (state : FoldProverState 𝔽q β (ϑ := ϑ) (h_ℓ_add_R_rate := h_ℓ_add_R_rate)
+      i 2 (Context := Context)) :
+    getFoldProverFinalOutputExecutable 𝔽q β i state = getFoldProverFinalOutput 𝔽q β i state := by
+  rcases state with ⟨stmt, oracles, witness, msg, challenge⟩
+  simp only [getFoldProverFinalOutputExecutable, getFoldProverFinalOutput,
+    Sumcheck.Structured.projectToNextSumcheckPolyExecutable_eq, iteratedFoldExecutable_eq]
+
 /-- The univariate round polynomial obtained from the residual witness. -/
 @[reducible]
 def foldProverComputeMsg (i : Fin ℓ)
     (witIn : Witness (L := L) 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) i.castSucc) :
     L⦃≤ 2⦄[X] :=
-  getSumcheckRoundPoly ℓ (SumcheckDomain.uniform 𝓑 ℓ) (i := i) witIn.H
+  Sumcheck.Structured.getSumcheckRoundPolyExecutable ℓ (SumcheckDomain.uniform 𝓑 ℓ) i witIn.H
 
 /-- Check that the round polynomial sums to the current sum-check target. -/
 @[reducible]
@@ -256,7 +325,7 @@ def WitnessStructuralInvariant {i : Fin (ℓ + 1)} (stmt : Statement (L := L) Co
 export Sumcheck.Structured (sumcheckConsistencyProp)
 
 /-- The folding bad event for a committed block that is fully challenged by the current state. -/
-noncomputable def FoldingBadEventAtBlock
+def FoldingBadEventAtBlock
     (stmtIdx : Fin (ℓ + 1)) (oracleIdx : OracleFrontierIndex stmtIdx)
     (oStmt : ∀ j, (OracleStatement 𝔽q β (h_ℓ_add_R_rate := h_ℓ_add_R_rate) (ϑ := ϑ)
       (i := oracleIdx.val) j)) (challenges : Fin stmtIdx → L)
