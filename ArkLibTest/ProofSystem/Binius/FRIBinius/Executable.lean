@@ -95,25 +95,25 @@ private abbrev relationTwo := inputRelation (ϑ := 2) basis domainBasis rateTwo 
 example :
     let V := (unrolledReduction (ϑ := 2) (⇑basis) (⇑domainBasis) coords dimensionsTwo rateTwo 16
       ⟨basis, rfl, rfl⟩).verifier (Oₛₒ := fun i : Empty => nomatch i)
-    let err := Binius.FRIBinius.Unrolled.concreteErrorWithBlockSize 2
+    let err := Binius.FRIBinius.Unrolled.concreteError 2
       (L := Gf16) (ℓ' := 2) (R := 1) (ϑ := 2) 16
     OracleProof.knowledgeSoundness init impl relationTwo V err ∧
       OracleProof.soundness init impl relationTwo.language V err :=
-  ⟨unrolledVerifier_knowledgeSoundness_withBlockSize (ϑ := 2) basis domainBasis rateTwo 16
+  ⟨unrolledVerifier_knowledgeSoundness_concrete (ϑ := 2) basis domainBasis rateTwo 16
       dimensionsTwo coords rfl init impl,
-    unrolledVerifier_soundness_withBlockSize (ϑ := 2) basis domainBasis rateTwo 16
+    unrolledVerifier_soundness_concrete (ϑ := 2) basis domainBasis rateTwo 16
       dimensionsTwo coords rfl init impl⟩
 
 example :
     let V := (modularReduction (ϑ := 2) (⇑basis) (⇑domainBasis) coords dimensionsTwo rateTwo 16
       ⟨basis, rfl, rfl⟩).verifier (Oₛₒ := fun i : Empty => nomatch i)
-    let err := Binius.FRIBinius.RingSwitch.concreteErrorWithBlockSize 2
+    let err := Binius.FRIBinius.RingSwitch.concreteError 2
       (L := Gf16) (ℓ' := 2) (R := 1) (ϑ := 2) 16
     OracleProof.knowledgeSoundness init impl relationTwo V err ∧
       OracleProof.soundness init impl relationTwo.language V err :=
-  ⟨modularVerifier_knowledgeSoundness_withBlockSize (ϑ := 2) basis domainBasis rateTwo 16
+  ⟨modularVerifier_knowledgeSoundness_concrete (ϑ := 2) basis domainBasis rateTwo 16
       dimensionsTwo coords rfl init impl,
-    modularVerifier_soundness_withBlockSize (ϑ := 2) basis domainBasis rateTwo 16
+    modularVerifier_soundness_concrete (ϑ := 2) basis domainBasis rateTwo 16
       dimensionsTwo coords rfl init impl⟩
 
 end TwoFolds

@@ -16,7 +16,7 @@ Decode the batching message into a tensor and the modular prefix's sumcheck mess
 quadratic polynomials. Challenges and the Binary Basefold suffix stay unchanged. Decode each
 prefix to reuse the abstract round-by-round proof with the same challenge errors, converting
 extracted source polynomials back to Boolean tables. The ordinary knowledge soundness and
-soundness theorems use the sum of these challenge errors. Their `_withBlockSize` corollaries
+soundness theorems use the sum of these challenge errors. Their `_concrete` corollaries
 retain the coefficient `ϑ / (2^ϑ - 1)` on the folding term.
 -/
 
@@ -26,6 +26,8 @@ namespace Binius.FRIBinius.Executable
 
 open Module OracleSpec OracleComp ProtocolSpec RingSwitching RingSwitching.Packing
 open scoped NNReal Binius.FRIBinius
+
+local instance : Fact (Fintype.card (ZMod 2) = 2) := ⟨ZMod.card 2⟩
 
 variable {κ ℓ ℓ' R ϑ r : ℕ}
 variable {K L : Type} [Field K]
@@ -62,19 +64,19 @@ theorem modularError_sum :
   Equiv.sum_comp (modularTranscriptMap (ϑ := ϑ) β b hRate γ).challengeIdxEquiv _
 
 /-- The sum of the unrolled challenge errors retains the folding block-size factor. -/
-theorem unrolledError_sum_le_concreteWithBlockSize :
+theorem unrolledError_sum_le_concrete :
     (∑ i, unrolledError (ϑ := ϑ) β b hRate γ i) ≤
-      Unrolled.concreteErrorWithBlockSize κ (L := L) (ℓ' := ℓ') (R := R) (ϑ := ϑ) γ := by
+      Unrolled.concreteError κ (L := L) (ℓ' := ℓ') (R := R) (ϑ := ϑ) γ := by
   rw [unrolledError_sum]
-  exact Unrolled.fullError_sum_le_concreteWithBlockSize κ K β b (ϑ := ϑ) hRate γ
+  exact Unrolled.fullError_sum_le_concrete κ K β b (ϑ := ϑ) hRate γ
 
 /-- The sum of the modular challenge errors retains the folding block-size factor. -/
-theorem modularError_sum_le_concreteWithBlockSize :
+theorem modularError_sum_le_concrete :
     (∑ i, modularError (ϑ := ϑ) β b hRate γ i) ≤
-      Binius.FRIBinius.RingSwitch.concreteErrorWithBlockSize κ (L := L) (ℓ' := ℓ')
+      Binius.FRIBinius.RingSwitch.concreteError κ (L := L) (ℓ' := ℓ')
         (R := R) (ϑ := ϑ) γ := by
   rw [modularError_sum]
-  exact Binius.FRIBinius.RingSwitch.fullError_sum_le_concreteWithBlockSize κ K β b (ϑ := ϑ) hRate γ
+  exact Binius.FRIBinius.RingSwitch.fullError_sum_le κ K β b (ϑ := ϑ) hRate γ
 
 variable [DecidableEq K]
 
@@ -188,52 +190,52 @@ theorem modularVerifier_soundness :
         hCoordinateMap init impl))
 
 /-- The unrolled verifier is knowledge sound with the folding block-size factor. -/
-theorem unrolledVerifier_knowledgeSoundness_withBlockSize :
+theorem unrolledVerifier_knowledgeSoundness_concrete :
     OracleProof.knowledgeSoundness init impl (inputRelation (ϑ := ϑ) β b hRate hDim)
       ((unrolledReduction (ϑ := ϑ) (⇑β) (⇑b) coordinates hDim hRate γ
         ⟨β, rfl, hCoordinateMap⟩).verifier
         (Oₛₒ := fun i : Empty => nomatch i))
-      (Unrolled.concreteErrorWithBlockSize κ (L := L) (ℓ' := ℓ') (R := R) (ϑ := ϑ) γ) :=
+      (Unrolled.concreteError κ (L := L) (ℓ' := ℓ') (R := R) (ϑ := ϑ) γ) :=
   Verifier.knowledgeSoundness_error_mono init impl
-    (unrolledError_sum_le_concreteWithBlockSize (ϑ := ϑ) β b hRate γ)
+    (unrolledError_sum_le_concrete (ϑ := ϑ) β b hRate γ)
     (unrolledVerifier_knowledgeSoundness (ϑ := ϑ) β b hRate γ hDim coordinates
       hCoordinateMap init impl)
 
 /-- The modular verifier is knowledge sound with the folding block-size factor. -/
-theorem modularVerifier_knowledgeSoundness_withBlockSize :
+theorem modularVerifier_knowledgeSoundness_concrete :
     OracleProof.knowledgeSoundness init impl (inputRelation (ϑ := ϑ) β b hRate hDim)
       ((modularReduction (ϑ := ϑ) (⇑β) (⇑b) coordinates hDim hRate γ
         ⟨β, rfl, hCoordinateMap⟩).verifier
         (Oₛₒ := fun i : Empty => nomatch i))
-      (Binius.FRIBinius.RingSwitch.concreteErrorWithBlockSize κ (L := L) (ℓ' := ℓ')
+      (Binius.FRIBinius.RingSwitch.concreteError κ (L := L) (ℓ' := ℓ')
         (R := R) (ϑ := ϑ) γ) :=
   Verifier.knowledgeSoundness_error_mono init impl
-    (modularError_sum_le_concreteWithBlockSize (ϑ := ϑ) β b hRate γ)
+    (modularError_sum_le_concrete (ϑ := ϑ) β b hRate γ)
     (modularVerifier_knowledgeSoundness (ϑ := ϑ) β b hRate γ hDim coordinates
       hCoordinateMap init impl)
 
 /-- The unrolled verifier is sound with the folding block-size factor. -/
-theorem unrolledVerifier_soundness_withBlockSize :
+theorem unrolledVerifier_soundness_concrete :
     OracleProof.soundness init impl (inputRelation (ϑ := ϑ) β b hRate hDim).language
       ((unrolledReduction (ϑ := ϑ) (⇑β) (⇑b) coordinates hDim hRate γ
         ⟨β, rfl, hCoordinateMap⟩).verifier
         (Oₛₒ := fun i : Empty => nomatch i))
-      (Unrolled.concreteErrorWithBlockSize κ (L := L) (ℓ' := ℓ') (R := R) (ϑ := ϑ) γ) :=
+      (Unrolled.concreteError κ (L := L) (ℓ' := ℓ') (R := R) (ϑ := ϑ) γ) :=
   Verifier.soundness_error_mono init impl
-    (unrolledError_sum_le_concreteWithBlockSize (ϑ := ϑ) β b hRate γ)
+    (unrolledError_sum_le_concrete (ϑ := ϑ) β b hRate γ)
     (unrolledVerifier_soundness (ϑ := ϑ) β b hRate γ hDim coordinates
       hCoordinateMap init impl)
 
 /-- The modular verifier is sound with the folding block-size factor. -/
-theorem modularVerifier_soundness_withBlockSize :
+theorem modularVerifier_soundness_concrete :
     OracleProof.soundness init impl (inputRelation (ϑ := ϑ) β b hRate hDim).language
       ((modularReduction (ϑ := ϑ) (⇑β) (⇑b) coordinates hDim hRate γ
         ⟨β, rfl, hCoordinateMap⟩).verifier
         (Oₛₒ := fun i : Empty => nomatch i))
-      (Binius.FRIBinius.RingSwitch.concreteErrorWithBlockSize κ (L := L) (ℓ' := ℓ')
+      (Binius.FRIBinius.RingSwitch.concreteError κ (L := L) (ℓ' := ℓ')
         (R := R) (ϑ := ϑ) γ) :=
   Verifier.soundness_error_mono init impl
-    (modularError_sum_le_concreteWithBlockSize (ϑ := ϑ) β b hRate γ)
+    (modularError_sum_le_concrete (ϑ := ϑ) β b hRate γ)
     (modularVerifier_soundness (ϑ := ϑ) β b hRate γ hDim coordinates
       hCoordinateMap init impl)
 

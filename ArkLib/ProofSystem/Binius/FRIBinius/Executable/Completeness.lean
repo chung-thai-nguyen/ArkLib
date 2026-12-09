@@ -286,6 +286,8 @@ open BinaryBasefold
 open TensorPrefix.Computable
 open scoped Binius.FRIBinius
 
+local instance : Fact (Fintype.card (ZMod 2) = 2) := ⟨ZMod.card 2⟩
+
 variable {κ ℓ ℓ' R ϑ r : ℕ}
 variable {K L : Type} [Field K] [DecidableEq K]
   [Field L] [Fintype L] [DecidableEq L] [SampleableType L] [Algebra K L]

@@ -29,6 +29,8 @@ open AdditiveNTT Module OracleSpec ProtocolSpec RingSwitching RingSwitching.Pack
 open BinaryBasefold Sumcheck.Structured
 open scoped Binius.FRIBinius
 
+local instance : Fact (Fintype.card (ZMod 2) = 2) := ⟨ZMod.card 2⟩
+
 variable {κ ℓ ℓ' r R ϑ : ℕ}
 variable {K L : Type} [Field K] [DecidableEq K]
   [Field L] [Fintype L] [DecidableEq L] [SampleableType L] [Algebra K L]
