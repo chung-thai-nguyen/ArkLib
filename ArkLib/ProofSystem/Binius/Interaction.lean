@@ -7,6 +7,7 @@ module
 
 public import ArkLib.Interactive.Legacy.OracleKnowledge
 public import ArkLib.Interactive.Legacy.OracleSecurity
+public import ArkLib.Interactive.Security.Agreement
 
 /-!
 # FRI-Binius in the Interactive framework
@@ -33,7 +34,7 @@ variable {n : ℕ} {pSpec : ProtocolSpec n} [∀ i, OracleInterface (pSpec.Messa
 /-- The empty ambient oracle used on the legacy side of the transfer. -/
 abbrev ambient : StatefulOracle unifSpec emptySpec0 := .empty
 
-/-- The Interactive reduction, with the legacy output claim and witness unchanged. -/
+/-- The embedded reference reduction, used for proofs about the native participants. -/
 def reduction
     (R : _root_.OracleReduction emptySpec0 StmtIn OStmtIn WitIn StmtOut OStmtOut WitOut pSpec) :
     Interactive.OracleReduction (oracleProtocol pSpec)
@@ -100,5 +101,53 @@ theorem knowledgeSoundness
     (embedOracleVerifier V).classicalKnowledgeSoundness challengeOracle relIn relOut
       (knowledgeOutputDecoderOn (oracleProtocol pSpec)) ε :=
   oracleKnowledgeSoundness_of_legacy ambient V relIn relOut ε h
+
+/-! ### Security transfer to independently defined Interactive participants -/
+
+variable {V : _root_.OracleVerifier emptySpec0 StmtIn OStmtIn StmtOut OStmtOut pSpec}
+  {v : Interactive.OracleVerifier (oracleProtocol pSpec) StmtIn StmtOut
+    (family OStmtIn) (family OStmtOut)}
+  {relIn : Set ((StmtIn × (∀ i, OStmtIn i)) × WitIn)}
+  {relOut : Set ((StmtOut × (∀ i, OStmtOut i)) × WitOut)} {ε : ℝ≥0}
+
+/-- Transfer completeness to an agreeing verifier and the same honest strategy. -/
+theorem completenessOfAgreement
+    (R : _root_.OracleReduction emptySpec0 StmtIn OStmtIn WitIn StmtOut OStmtOut WitOut pSpec)
+    (N : Interactive.OracleReduction (oracleProtocol pSpec)
+      StmtIn (family OStmtIn) WitIn StmtOut (family OStmtOut) WitOut)
+    (hv : N.verifier.Agrees (embedOracleVerifier R.verifier))
+    (hp : N.prover = (reduction R).prover)
+    (h : R.completeness ambient.init ambient.impl relIn relOut ε) :
+    N.completeness challengeOracle relIn relOut ε := by
+  apply (hv.oracleReduction_completeness_iff N.prover challengeOracle relIn relOut ε).mpr
+  rw [hp]
+  exact completeness R h
+
+/-- Agreement on all input data and transcripts preserves node-indexed knowledge soundness. -/
+theorem rbrKnowledgeSoundnessOfAgreement (hv : v.Agrees (embedOracleVerifier V))
+    {e : pSpec.ChallengeIdx → ℝ≥0}
+    (h : V.rbrKnowledgeSoundness ambient.init ambient.impl relIn relOut e) :
+    v.rbrKnowledgeSoundnessOfNodes
+      (fun stmt w => (stmt, w) ∈ relIn) (fun _ _ out w => (out, w) ∈ relOut)
+      draw (nodeError e) := by
+  rw [Interactive.OracleVerifier.rbrKnowledgeSoundnessOfNodes_iff]
+  apply (hv.rbrKnowledgeSoundness_iff _ _ _ _).mpr
+  exact (Interactive.OracleVerifier.rbrKnowledgeSoundnessOfNodes_iff _ _ _ _ _).mp
+    (rbrKnowledgeSoundness V h)
+
+/-- Agreement preserves ordinary soundness with the same challenge sampler and bound. -/
+theorem soundnessOfAgreement (hv : v.Agrees (embedOracleVerifier V))
+    {langIn : Set (StmtIn × (∀ i, OStmtIn i))}
+    {langOut : Set (StmtOut × (∀ i, OStmtOut i))}
+    (h : V.soundness ambient.init ambient.impl langIn langOut ε) :
+    v.soundness challengeOracle langIn langOut ε :=
+  (hv.oracleVerifier_soundness_iff _ _ _ _).mpr (soundness V h)
+
+/-- Agreement preserves ordinary knowledge soundness with the same relations and bound. -/
+theorem knowledgeSoundnessOfAgreement (hv : v.Agrees (embedOracleVerifier V))
+    (h : V.knowledgeSoundness ambient.init ambient.impl relIn relOut ε) :
+    v.classicalKnowledgeSoundness challengeOracle relIn relOut
+      (knowledgeOutputDecoderOn (oracleProtocol pSpec)) ε :=
+  (hv.knowledgeSoundness_iff _ _ _ _ _).mpr (knowledgeSoundness V h)
 
 end Binius.Interaction

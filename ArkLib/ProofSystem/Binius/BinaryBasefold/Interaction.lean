@@ -7,12 +7,16 @@ module
 
 public import ArkLib.ProofSystem.Binius.Interaction
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.Opening
+public import ArkLib.ProofSystem.Binius.BinaryBasefold.Interaction.ClaimComposition
+public import ArkLib.ProofSystem.Binius.BinaryBasefold.Interaction.Prover
+public import ArkLib.ProofSystem.Binius.BinaryBasefold.Interaction.Verifier
 
 /-!
 # Binary Basefold in the interaction layer
 
-The legacy bridge embeds the Binary Basefold schedule and keeps the honest prover, verifier
-checks, input relations, and challenge errors of the core-and-query protocol.
+The Interactive prover performs folding, sends the block oracles and final scalar, and
+receives the final queries. The Interactive verifier runs the original checks. Both keep the
+same input relations and indexed round schedule.
 -/
 
 @[expose] public section
@@ -48,10 +52,6 @@ local notation "legacyFullVerifier" =>
   FullBinaryBasefold.fullOracleVerifier K β multiplier γ (ϑ := ϑ)
     (h_ℓ_add_R_rate := h_rate) (𝓑 := 𝓑)
 
-local notation "legacyFullReduction" =>
-  FullBinaryBasefold.fullOracleReduction K β multiplier γ (ϑ := ϑ)
-    (h_ℓ_add_R_rate := h_rate) (𝓑 := 𝓑)
-
 /-- The oracle tree for the core interaction followed by the proximity check. -/
 abbrev fullProtocol := oracleProtocol fullSpec
 
@@ -59,13 +59,22 @@ abbrev fullProtocol := oracleProtocol fullSpec
 def fullChallengeImpl := draw (pSpec := fullSpec)
 
 /-- The core-and-query verifier in the interaction layer. -/
-def fullVerifier := embedOracleVerifier
-  (pSpec := fullSpec) (Oₛₒ := fun i : Empty => nomatch i)
-  legacyFullVerifier
+abbrev fullVerifier := nativeFullVerifier K β γ multiplier
+  (ϑ := ϑ) (h_rate := h_rate) (𝓑 := 𝓑)
 
 /-- The core-and-query reduction in the interaction layer. -/
-def fullReduction := Binius.Interaction.reduction
-  (pSpec := fullSpec) (outputInterface := fun i : Empty => nomatch i) legacyFullReduction
+def fullReduction := Interactive.OracleReduction.mk
+  (fullProver K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := 𝓑))
+  (fullVerifier K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := 𝓑))
+
+omit [SampleableType L] in
+/-- The native verifier agrees with the original verifier on all oracle data and transcripts. -/
+theorem fullVerifier_agrees :
+    (fullVerifier K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := 𝓑)).Agrees
+      (embedOracleVerifier (pSpec := fullSpec) (Oₛₒ := fun i : Empty => nomatch i)
+        legacyFullVerifier) := by
+  rw [fullVerifier, nativeFullVerifier_eq K β multiplier γ (ϑ := ϑ) (h_rate := h_rate) (𝓑 := 𝓑)]
+  exact fun _ _ _ => rfl
 
 /-- The legacy challenge error at the corresponding challenge node. -/
 def fullChallengeError :=
@@ -82,16 +91,15 @@ local notation "fullError" =>
   ((∑ j, FullBinaryBasefold.fullRbrKnowledgeError K β γ (ϑ := ϑ)
     (h_ℓ_add_R_rate := h_rate) j : ℝ≥0) : ℝ≥0∞)
 
-/-- The embedded reduction is perfectly complete on the exact-encoding input relation. -/
+/-- The native prover and verifier are perfectly complete on the exact-encoding relation. -/
 theorem fullReduction_perfectCompleteness :
     (fullReduction K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := 𝓑)).completeness
-      (challengeOracle (pSpec := fullSpec)) fullStrictInput acceptRejectOracleRel 0 :=
-  Binius.Interaction.completeness
-    (pSpec := fullSpec) (outputInterface := fun i : Empty => nomatch i) legacyFullReduction
-    (FullBinaryBasefold.fullOracleReduction_perfectCompleteness K β multiplier γ (ϑ := ϑ)
-      (h_ℓ_add_R_rate := h_rate) (𝓑 := 𝓑) (init := ambient.init) (impl := ambient.impl))
+      (challengeOracle (pSpec := fullSpec)) fullStrictInput acceptRejectOracleRel 0 := by
+  exact (Interactive.OracleVerifier.Agrees.oracleReduction_completeness_iff
+    (fullVerifier_agrees K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := 𝓑)) _ _ _ _ _).mpr
+    (fullProver_perfectCompleteness K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := 𝓑))
 
-/-- The embedded verifier keeps the same error at each challenge node. -/
+/-- The native verifier keeps the same error at each challenge node. -/
 theorem fullVerifier_rbrKnowledgeSoundness :
     (fullVerifier K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := 𝓑))
       |>.rbrKnowledgeSoundnessOfNodes
@@ -99,8 +107,9 @@ theorem fullVerifier_rbrKnowledgeSoundness :
         (fun _ _ out wit => (out, wit) ∈ acceptRejectOracleRel)
         (fullChallengeImpl K β γ (ϑ := ϑ) (h_rate := h_rate))
         (fullChallengeError K β γ (ϑ := ϑ) (h_rate := h_rate)) :=
-  Binius.Interaction.rbrKnowledgeSoundness
-    (pSpec := fullSpec) (outputInterface := fun i : Empty => nomatch i) legacyFullVerifier
+  Binius.Interaction.rbrKnowledgeSoundnessOfAgreement
+    (pSpec := fullSpec) (outputInterface := fun i : Empty => nomatch i)
+    (fullVerifier_agrees K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := 𝓑))
     (FullBinaryBasefold.fullOracleVerifier_rbrKnowledgeSoundness K β multiplier γ (ϑ := ϑ)
       (h_ℓ_add_R_rate := h_rate) (𝓑 := 𝓑) (init := ambient.init) (impl := ambient.impl))
 
@@ -111,8 +120,9 @@ theorem fullVerifier_knowledgeSoundness :
         fullInput acceptRejectOracleRel
         (knowledgeOutputDecoderOn (fullProtocol K β γ (ϑ := ϑ) (h_rate := h_rate)))
         fullError :=
-  Binius.Interaction.knowledgeSoundness
-    (pSpec := fullSpec) (outputInterface := fun i : Empty => nomatch i) legacyFullVerifier
+  Binius.Interaction.knowledgeSoundnessOfAgreement
+    (pSpec := fullSpec) (outputInterface := fun i : Empty => nomatch i)
+    (fullVerifier_agrees K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := 𝓑))
     (FullBinaryBasefold.fullOracleVerifier_knowledgeSoundness K β multiplier γ (ϑ := ϑ)
       (h_ℓ_add_R_rate := h_rate) (𝓑 := 𝓑) (init := ambient.init) (impl := ambient.impl))
 
@@ -121,8 +131,9 @@ theorem fullVerifier_soundness :
     (fullVerifier K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := 𝓑))
       |>.soundness (challengeOracle (pSpec := fullSpec))
         (fullInput).language acceptRejectOracleRel.language fullError :=
-  Binius.Interaction.soundness
-    (pSpec := fullSpec) (outputInterface := fun i : Empty => nomatch i) legacyFullVerifier
+  Binius.Interaction.soundnessOfAgreement
+    (pSpec := fullSpec) (outputInterface := fun i : Empty => nomatch i)
+    (fullVerifier_agrees K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := 𝓑))
     (FullBinaryBasefold.fullOracleVerifier_soundness K β multiplier γ (ϑ := ϑ)
       (h_ℓ_add_R_rate := h_rate) (𝓑 := 𝓑) (init := ambient.init) (impl := ambient.impl))
 
@@ -136,8 +147,9 @@ theorem fullVerifier_knowledgeSoundness_concrete :
         fullInput acceptRejectOracleRel
         (knowledgeOutputDecoderOn (fullProtocol K β γ (ϑ := ϑ) (h_rate := h_rate)))
         concreteError :=
-  Binius.Interaction.knowledgeSoundness
-    (pSpec := fullSpec) (outputInterface := fun i : Empty => nomatch i) legacyFullVerifier
+  Binius.Interaction.knowledgeSoundnessOfAgreement
+    (pSpec := fullSpec) (outputInterface := fun i : Empty => nomatch i)
+    (fullVerifier_agrees K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := 𝓑))
     (FullBinaryBasefold.fullOracleVerifier_knowledgeSoundness_concrete K β multiplier γ
       (ϑ := ϑ) (h_ℓ_add_R_rate := h_rate) (𝓑 := 𝓑) (init := ambient.init)
       (impl := ambient.impl))
@@ -147,8 +159,9 @@ theorem fullVerifier_soundness_concrete :
     (fullVerifier K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := 𝓑))
       |>.soundness (challengeOracle (pSpec := fullSpec))
         (fullInput).language acceptRejectOracleRel.language concreteError :=
-  Binius.Interaction.soundness
-    (pSpec := fullSpec) (outputInterface := fun i : Empty => nomatch i) legacyFullVerifier
+  Binius.Interaction.soundnessOfAgreement
+    (pSpec := fullSpec) (outputInterface := fun i : Empty => nomatch i)
+    (fullVerifier_agrees K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := 𝓑))
     (FullBinaryBasefold.fullOracleVerifier_soundness_concrete K β multiplier γ (ϑ := ϑ)
       (h_ℓ_add_R_rate := h_rate) (𝓑 := 𝓑) (init := ambient.init) (impl := ambient.impl))
 
@@ -160,8 +173,9 @@ open MvPolynomial RingSwitching
 
 variable {StmtIn WitIn : Type} (witnessEquiv : WitIn ≃ MultilinearPoly L ℓ)
 
-local notation "openingSpec" =>
-  ((!p[] : ProtocolSpec 0) ++ₚ fullPSpec K β γ (ϑ := ϑ) (h_ℓ_add_R_rate := h_rate))
+local notation "tailSpec" =>
+  fullPSpec K β γ (ϑ := ϑ) (h_ℓ_add_R_rate := h_rate)
+local notation "openingSpec" => ((!p[] : ProtocolSpec 0) ++ₚ tailSpec)
 local notation "openingError" => ProductClaim.openingError K β γ (ϑ := ϑ) (h_rate := h_rate)
 
 /-- The opening protocol, including the zero-message claim reduction. -/
@@ -180,17 +194,31 @@ variable {Context : Type} (multiplier : Multiplier Context L ℓ)
 
 local notation "legacyProductVerifier" =>
   ProductClaim.openingVerifier K β multiplier toClaim γ (ϑ := ϑ) (h_rate := h_rate)
-local notation "legacyProductReduction" =>
-  ProductClaim.openingReduction K β multiplier toClaim witnessEquiv γ
-    (ϑ := ϑ) (h_rate := h_rate)
+/-- Initialize the product claim and evaluate the native core-and-query verifier. -/
+def nativeProductVerifier := openProductClaimVerifier tailSpec K β toClaim
+  (ϑ := ϑ) (h_rate := h_rate)
+  (fullVerifier K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := boolEmbedding L))
 
-/-- The Interactive verifier for the product claim at `multiplier`. -/
-def productVerifier := embedOracleVerifier
-  (pSpec := openingSpec) (Oₛₒ := fun i : Empty => nomatch i) legacyProductVerifier
+/-- Initialize the product claim and honest witness before running native Binary Basefold. -/
+def nativeProductReduction := openProductClaim tailSpec K β toClaim multiplier witnessEquiv
+  (ϑ := ϑ) (h_rate := h_rate)
+  (fullReduction K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := boolEmbedding L))
 
-/-- The Interactive reduction for the product claim at `multiplier`. -/
-def productReduction := Binius.Interaction.reduction
-  (pSpec := openingSpec) (outputInterface := fun i : Empty => nomatch i) legacyProductReduction
+omit [SampleableType L] in
+/-- The direct product-claim verifier agrees with the original opening. -/
+theorem nativeProductVerifier_agrees :
+    (nativeProductVerifier K β γ multiplier toClaim (ϑ := ϑ) (h_rate := h_rate)).Agrees
+      (embedOracleVerifier (Oₛₒ := fun i : Empty => nomatch i) legacyProductVerifier) :=
+  openProductClaimVerifier_agrees tailSpec K β toClaim _ _
+    (fullVerifier_agrees K β γ multiplier (ϑ := ϑ) (h_rate := h_rate) (𝓑 := boolEmbedding L))
+
+omit [SampleableType L] in
+/-- The native product reduction uses the direct product verifier. -/
+theorem nativeProductReduction_verifier :
+    (nativeProductReduction K β γ witnessEquiv multiplier toClaim
+      (ϑ := ϑ) (h_rate := h_rate)).verifier =
+      nativeProductVerifier K β γ multiplier toClaim (ϑ := ϑ) (h_rate := h_rate) :=
+  openProductClaim_verifier tailSpec K β toClaim multiplier witnessEquiv _
 
 local notation "productStrictInput" =>
   ProductClaim.strictInputRelation K β multiplier toClaim witnessEquiv
@@ -198,38 +226,40 @@ local notation "productStrictInput" =>
 local notation "productInput" =>
   ProductClaim.inputRelation K β multiplier toClaim witnessEquiv (ϑ := ϑ) (h_rate := h_rate)
 
-/-- The product opening is perfectly complete for exact first-oracle encodings. -/
-theorem productReduction_perfectCompleteness :
-    (productReduction K β γ witnessEquiv multiplier toClaim (ϑ := ϑ) (h_rate := h_rate))
+/-- The native product-claim opening is perfectly complete for exact first-oracle encodings. -/
+theorem nativeProductReduction_perfectCompleteness :
+    (nativeProductReduction K β γ witnessEquiv multiplier toClaim (ϑ := ϑ) (h_rate := h_rate))
       |>.completeness (challengeOracle (pSpec := openingSpec))
         productStrictInput acceptRejectOracleRel 0 :=
-  Binius.Interaction.completeness
-    (pSpec := openingSpec) (outputInterface := fun i : Empty => nomatch i) legacyProductReduction
-    (ProductClaim.openingReduction_perfectCompleteness K β multiplier toClaim witnessEquiv _
-      γ ambient.init ambient.impl (ϑ := ϑ) (h_rate := h_rate) (by exact Set.Subset.rfl))
+  openProductClaim_perfectCompleteness tailSpec K β toClaim multiplier witnessEquiv
+    (ϑ := ϑ) (h_rate := h_rate) _ _
+    (fullReduction_perfectCompleteness K β γ multiplier (ϑ := ϑ)
+      (h_rate := h_rate) (𝓑 := boolEmbedding L))
 
 /-- The product opening retains its round-by-round knowledge error. -/
 theorem productVerifier_rbrKnowledgeSoundness :
-    (productVerifier K β γ multiplier toClaim (ϑ := ϑ) (h_rate := h_rate))
+    (nativeProductVerifier K β γ multiplier toClaim (ϑ := ϑ) (h_rate := h_rate))
       |>.rbrKnowledgeSoundnessOfNodes
         (fun stmt wit => (stmt, wit) ∈ productInput)
         (fun _ _ out wit => (out, wit) ∈ acceptRejectOracleRel)
         (openingChallengeImpl K β γ (ϑ := ϑ) (h_rate := h_rate))
         (openingChallengeError K β γ (ϑ := ϑ) (h_rate := h_rate)) :=
-  Binius.Interaction.rbrKnowledgeSoundness
-    (pSpec := openingSpec) (outputInterface := fun i : Empty => nomatch i) legacyProductVerifier
+  Binius.Interaction.rbrKnowledgeSoundnessOfAgreement
+    (pSpec := openingSpec) (outputInterface := fun i : Empty => nomatch i)
+    (nativeProductVerifier_agrees K β γ multiplier toClaim (ϑ := ϑ) (h_rate := h_rate))
     (ProductClaim.openingVerifier_rbrKnowledgeSoundness K β multiplier toClaim witnessEquiv _
       γ ambient.init ambient.impl (ϑ := ϑ) (h_rate := h_rate) (by exact Set.Subset.rfl))
 
 /-- Ordinary knowledge soundness of the product opening at the sum of its challenge errors. -/
 theorem productVerifier_knowledgeSoundness :
-    (productVerifier K β γ multiplier toClaim (ϑ := ϑ) (h_rate := h_rate))
+    (nativeProductVerifier K β γ multiplier toClaim (ϑ := ϑ) (h_rate := h_rate))
       |>.classicalKnowledgeSoundness (challengeOracle (pSpec := openingSpec))
         productInput acceptRejectOracleRel
         (knowledgeOutputDecoderOn (openingProtocol K β γ (ϑ := ϑ) (h_rate := h_rate)))
         ((∑ j, openingError j : ℝ≥0) : ℝ≥0∞) :=
-  Binius.Interaction.knowledgeSoundness
-    (pSpec := openingSpec) (outputInterface := fun i : Empty => nomatch i) legacyProductVerifier
+  Binius.Interaction.knowledgeSoundnessOfAgreement
+    (pSpec := openingSpec) (outputInterface := fun i : Empty => nomatch i)
+    (nativeProductVerifier_agrees K β γ multiplier toClaim (ϑ := ϑ) (h_rate := h_rate))
     (ProductClaim.openingVerifier_knowledgeSoundness K β multiplier toClaim witnessEquiv _
       γ ambient.init ambient.impl (ϑ := ϑ) (h_rate := h_rate) (by exact Set.Subset.rfl))
 
@@ -241,54 +271,71 @@ variable (evalQuery : StmtIn → MLPEvalStatement L ℓ)
 
 local notation "legacyEvaluationVerifier" =>
   Opening.openingVerifier K β evalQuery γ (ϑ := ϑ) (h_rate := h_rate)
-local notation "legacyEvaluationReduction" =>
-  Opening.openingReduction K β evalQuery witnessEquiv γ (ϑ := ϑ) (h_rate := h_rate)
+/-- A native product-claim verifier specialized to the equality multiplier. -/
+abbrev nativeEvaluationVerifier :=
+  nativeProductVerifier K β γ evalMultiplier (Opening.toProductClaim ∘ evalQuery)
+    (ϑ := ϑ) (h_rate := h_rate)
 
-/-- The Interactive verifier at the equality multiplier for the evaluation claim. -/
-def evaluationVerifier := embedOracleVerifier
-  (pSpec := openingSpec) (Oₛₒ := fun i : Empty => nomatch i) legacyEvaluationVerifier
+/-- A native product-claim reduction specialized to the equality multiplier. -/
+abbrev nativeEvaluationReduction :=
+  nativeProductReduction K β γ witnessEquiv evalMultiplier (Opening.toProductClaim ∘ evalQuery)
+    (ϑ := ϑ) (h_rate := h_rate)
 
-/-- The Interactive reduction for the evaluation claim. -/
-def evaluationReduction := Binius.Interaction.reduction
-  (pSpec := openingSpec) (outputInterface := fun i : Empty => nomatch i) legacyEvaluationReduction
+omit [SampleableType L] in
+/-- The native evaluation verifier agrees with the original evaluation opening. -/
+theorem nativeEvaluationVerifier_agrees :
+    (nativeEvaluationVerifier K β γ evalQuery (ϑ := ϑ) (h_rate := h_rate)).Agrees
+      (embedOracleVerifier (Oₛₒ := fun i : Empty => nomatch i) legacyEvaluationVerifier) :=
+  nativeProductVerifier_agrees K β γ evalMultiplier (Opening.toProductClaim ∘ evalQuery)
+    (ϑ := ϑ) (h_rate := h_rate)
+
+omit [SampleableType L] in
+/-- The native evaluation reduction uses the direct evaluation verifier. -/
+theorem nativeEvaluationReduction_verifier :
+    (nativeEvaluationReduction K β γ witnessEquiv evalQuery
+      (ϑ := ϑ) (h_rate := h_rate)).verifier =
+      nativeEvaluationVerifier K β γ evalQuery (ϑ := ϑ) (h_rate := h_rate) :=
+  nativeProductReduction_verifier K β γ witnessEquiv evalMultiplier
+    (Opening.toProductClaim ∘ evalQuery) (ϑ := ϑ) (h_rate := h_rate)
 
 local notation "evaluationStrictInput" =>
   Opening.strictInputRelation K β evalQuery witnessEquiv (ϑ := ϑ) (h_rate := h_rate)
 local notation "evaluationInput" =>
   Opening.inputRelation K β evalQuery witnessEquiv (ϑ := ϑ) (h_rate := h_rate)
 
-/-- The evaluation opening is perfectly complete for exact first-oracle encodings. -/
-theorem evaluationReduction_perfectCompleteness :
-    (evaluationReduction K β γ witnessEquiv evalQuery (ϑ := ϑ) (h_rate := h_rate))
+/-- The native evaluation opening is perfectly complete for exact first-oracle encodings. -/
+theorem nativeEvaluationReduction_perfectCompleteness :
+    (nativeEvaluationReduction K β γ witnessEquiv evalQuery (ϑ := ϑ) (h_rate := h_rate))
       |>.completeness (challengeOracle (pSpec := openingSpec))
-        evaluationStrictInput acceptRejectOracleRel 0 :=
-  Binius.Interaction.completeness
-    (pSpec := openingSpec) (outputInterface := fun i : Empty => nomatch i) legacyEvaluationReduction
-    (Opening.openingReduction_perfectCompleteness K β evalQuery witnessEquiv γ
-      ambient.init ambient.impl (ϑ := ϑ) (h_rate := h_rate))
+        evaluationStrictInput acceptRejectOracleRel 0 := by
+  rw [Opening.strictInputRelation_eq K β evalQuery witnessEquiv]
+  exact nativeProductReduction_perfectCompleteness K β γ witnessEquiv evalMultiplier
+    (Opening.toProductClaim ∘ evalQuery) (ϑ := ϑ) (h_rate := h_rate)
 
 /-- The evaluation opening retains its round-by-round knowledge error. -/
 theorem evaluationVerifier_rbrKnowledgeSoundness :
-    (evaluationVerifier K β γ evalQuery (ϑ := ϑ) (h_rate := h_rate))
+    (nativeEvaluationVerifier K β γ evalQuery (ϑ := ϑ) (h_rate := h_rate))
       |>.rbrKnowledgeSoundnessOfNodes
         (fun stmt wit => (stmt, wit) ∈ evaluationInput)
         (fun _ _ out wit => (out, wit) ∈ acceptRejectOracleRel)
         (openingChallengeImpl K β γ (ϑ := ϑ) (h_rate := h_rate))
         (openingChallengeError K β γ (ϑ := ϑ) (h_rate := h_rate)) :=
-  Binius.Interaction.rbrKnowledgeSoundness
-    (pSpec := openingSpec) (outputInterface := fun i : Empty => nomatch i) legacyEvaluationVerifier
+  Binius.Interaction.rbrKnowledgeSoundnessOfAgreement
+    (pSpec := openingSpec) (outputInterface := fun i : Empty => nomatch i)
+    (nativeEvaluationVerifier_agrees K β γ evalQuery (ϑ := ϑ) (h_rate := h_rate))
     (Opening.openingVerifier_rbrKnowledgeSoundness K β evalQuery witnessEquiv γ
       ambient.init ambient.impl (ϑ := ϑ) (h_rate := h_rate))
 
 /-- Ordinary knowledge soundness of the evaluation opening at the sum of its challenge errors. -/
 theorem evaluationVerifier_knowledgeSoundness :
-    (evaluationVerifier K β γ evalQuery (ϑ := ϑ) (h_rate := h_rate))
+    (nativeEvaluationVerifier K β γ evalQuery (ϑ := ϑ) (h_rate := h_rate))
       |>.classicalKnowledgeSoundness (challengeOracle (pSpec := openingSpec))
         evaluationInput acceptRejectOracleRel
         (knowledgeOutputDecoderOn (openingProtocol K β γ (ϑ := ϑ) (h_rate := h_rate)))
         ((∑ j, openingError j : ℝ≥0) : ℝ≥0∞) :=
-  Binius.Interaction.knowledgeSoundness
-    (pSpec := openingSpec) (outputInterface := fun i : Empty => nomatch i) legacyEvaluationVerifier
+  Binius.Interaction.knowledgeSoundnessOfAgreement
+    (pSpec := openingSpec) (outputInterface := fun i : Empty => nomatch i)
+    (nativeEvaluationVerifier_agrees K β γ evalQuery (ϑ := ϑ) (h_rate := h_rate))
     (Opening.openingVerifier_knowledgeSoundness K β evalQuery witnessEquiv γ
       ambient.init ambient.impl (ϑ := ϑ) (h_rate := h_rate))
 

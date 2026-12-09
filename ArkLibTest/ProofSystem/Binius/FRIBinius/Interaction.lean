@@ -14,7 +14,7 @@ import CompPoly.Fields.Binary.Tower.Concrete.Basis
 # Interactive FRI-Binius regression checks
 
 Use a four-element ground field, separate packing and additive-domain bases, and two folds per
-block. The Interactive verifiers keep the original query and challenge schedule. The two
+block. The Interactive verifiers agree with the reference verifiers on every transcript. The two
 small-field openings use the same exact-encoding and proximity relations but different ordinary
 soundness bounds.
 -/
@@ -50,7 +50,11 @@ private theorem hDim : 4 = 2 + 2 := rfl
 open Binius.FRIBinius.Interaction
 
 example :=
-  Binius.BinaryBasefold.Interaction.evaluationReduction_perfectCompleteness 𝔽₂ domainBasis 8
+  Binius.BinaryBasefold.Interaction.nativeEvaluationVerifier_agrees 𝔽₂ domainBasis 8
+    (id : RingSwitching.MLPEvalStatement L 2 → _) (ϑ := 2) (h_rate := hRate)
+
+example :=
+  Binius.BinaryBasefold.Interaction.nativeEvaluationReduction_perfectCompleteness 𝔽₂ domainBasis 8
     (Equiv.refl (MultilinearPoly L 2)) id (ϑ := 2) (h_rate := hRate)
 
 example :
@@ -62,16 +66,18 @@ example :
       Unrolled.inputRelation 2 K packingBasis domainBasis (ϑ := 2) hRate hDim := rfl
 
 example :
-    (Modular.reduction 2 K packingBasis domainBasis (ϑ := 2) hRate hDim 8).verifier =
-      Interactive.Legacy.embedOracleVerifier (Oₛₒ := fun i : Empty => nomatch i)
+    (Modular.reduction 2 K packingBasis domainBasis (ϑ := 2) hRate hDim 8).verifier.Agrees
+      (Interactive.Legacy.embedOracleVerifier (Oₛₒ := fun i : Empty => nomatch i)
         (Binius.FRIBinius.RingSwitch.fullVerifier 2 K packingBasis domainBasis (ϑ := 2)
-          hRate hDim 8) := rfl
+          hRate hDim 8)) :=
+  Modular.verifier_agrees 2 K packingBasis domainBasis (ϑ := 2) hRate hDim 8
 
 example :
-    (Unrolled.reduction 2 K packingBasis domainBasis (ϑ := 2) hRate hDim 8).verifier =
-      Interactive.Legacy.embedOracleVerifier (Oₛₒ := fun i : Empty => nomatch i)
+    (Unrolled.reduction 2 K packingBasis domainBasis (ϑ := 2) hRate hDim 8).verifier.Agrees
+      (Interactive.Legacy.embedOracleVerifier (Oₛₒ := fun i : Empty => nomatch i)
         (Binius.FRIBinius.Unrolled.fullVerifier 2 K packingBasis domainBasis (ϑ := 2)
-          hRate hDim 8) := rfl
+          hRate hDim 8)) :=
+  Unrolled.verifier_agrees 2 K packingBasis domainBasis (ϑ := 2) hRate hDim 8
 
 example :=
   RingSwitch.perfectCompleteness 2 K packingBasis domainBasis (ϑ := 2) hRate hDim

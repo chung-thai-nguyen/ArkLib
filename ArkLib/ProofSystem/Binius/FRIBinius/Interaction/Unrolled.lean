@@ -6,13 +6,17 @@ Authors: ArkLib Contributors
 module
 
 public import ArkLib.ProofSystem.Binius.Interaction
+public import ArkLib.ProofSystem.Binius.Interaction.AppendAgreement
+public import ArkLib.ProofSystem.Binius.Interaction.Sampling
+public import ArkLib.ProofSystem.Binius.BinaryBasefold.Interaction
+public import ArkLib.ProofSystem.Binius.FRIBinius.Interaction.RingSwitch
 public import ArkLib.ProofSystem.Binius.FRIBinius.Unrolled.General
 
 /-!
 # Unrolled FRI-Binius in the Interactive framework
 
-The Interactive oracle tree embeds the existing tensor batching head followed by the Binary
-Basefold opening with the ring-switching multiplier. This is the opening with one sumcheck.
+The native Interactive reduction composes the tensor batching head with the Binary Basefold
+opening at the ring-switching multiplier. One sumcheck serves both folding and ring switching.
 -/
 
 @[expose] public section
@@ -21,7 +25,7 @@ noncomputable section
 
 namespace Binius.FRIBinius.Interaction.Unrolled
 
-open Module OracleComp OracleSpec RingSwitching.Packing
+open Module OracleComp OracleSpec ProtocolSpec RingSwitching.Packing Sumcheck.Structured
 open scoped NNReal ENNReal Binius.FRIBinius
 
 variable (κ : ℕ) {L : Type} [Field L] [Fintype L] [DecidableEq L] [SampleableType L]
@@ -44,10 +48,22 @@ abbrev inputRelation := TensorPrefix.relIn (biniusProfile κ L K β) h_dim
 abbrev strictInputRelation := TensorPrefix.relIn (biniusProfile κ L K β) h_dim
   (binaryBasefoldInput L b ℓ' R ϑ h_rate).strictView
 
-/-- The unrolled prover and verifier on the same Interactive oracle tree. -/
-def reduction (γ : ℕ) := Binius.Interaction.reduction
-  (outputInterface := fun i : Empty => nomatch i)
-  (FRIBinius.Unrolled.fullReduction κ K β b (ϑ := ϑ) h_rate h_dim γ)
+local notation "profile" => biniusProfile κ L K β
+local notation "headSpec" => TensorPrefix.headPSpec profile
+local notation "tailSpec" γ =>
+  ((!p[] : ProtocolSpec 0) ++ₚ BinaryBasefold.fullPSpec 𝔽₂ b γ
+    (ϑ := ϑ) (h_ℓ_add_R_rate := h_rate))
+local notation "nativeHead" => RingSwitch.headReduction κ K β b (ϑ := ϑ) h_rate h_dim
+local notation "multiplier" => TensorPrefix.multiplier profile h_dim
+local notation "toClaim" => ProductSumcheck.Statement.claim (m := ℓ')
+local notation "nativeTail" γ =>
+  BinaryBasefold.Interaction.nativeProductReduction 𝔽₂ b γ (Equiv.refl (MultilinearPoly L ℓ'))
+    multiplier toClaim (ϑ := ϑ) (h_rate := h_rate)
+
+/-- Compose the native batching head and the native product-claim opening. -/
+def reduction (γ : ℕ) :=
+  Binius.Interaction.appendAcceptRejectCast
+    (Binius.Interaction.oracleProtocol_append headSpec (tailSpec γ)).symm nativeHead (nativeTail γ)
 
 /-- The unrolled verifier on the Interactive oracle tree. -/
 abbrev verifier (γ : ℕ) := (reduction κ K β b (ϑ := ϑ) h_rate h_dim γ).verifier
@@ -59,16 +75,43 @@ abbrev prover (γ : ℕ) := (reduction κ K β b (ϑ := ϑ) h_rate h_dim γ).pro
 abbrev challengeOracle (γ : ℕ) := Binius.Interaction.challengeOracle
   (pSpec := FRIBinius.Unrolled.pSpec κ K β b (ϑ := ϑ) h_rate γ)
 
-/-- Exact packed encodings give perfect completeness in the Interactive execution game. -/
+/-- The native and legacy unrolled verifiers agree on every oracle and transcript. -/
+theorem verifier_agrees (γ : ℕ) :
+    (verifier κ K β b (ϑ := ϑ) h_rate h_dim γ).Agrees
+      (Interactive.Legacy.embedOracleVerifier (Oₛₒ := fun i : Empty => nomatch i)
+        (FRIBinius.Unrolled.fullVerifier κ K β b (ϑ := ϑ) h_rate h_dim γ)) := by
+  unfold verifier reduction
+  erw [Binius.Interaction.appendAcceptRejectCast_verifier]
+  refine Binius.Interaction.appendVerifier_agrees headSpec (tailSpec γ)
+    (outputInterface := fun i : Empty => nomatch i)
+    (TensorPrefix.headVerifier profile h_dim (binaryBasefoldInput L b ℓ' R ϑ h_rate))
+    (FRIBinius.Unrolled.tailVerifier κ K β b (ϑ := ϑ) h_rate h_dim γ) _ _ ?_ ?_ _
+  · exact RingSwitch.headVerifier_agrees κ K β b (ϑ := ϑ) h_rate h_dim
+  · rw [BinaryBasefold.Interaction.nativeProductReduction_verifier]
+    exact BinaryBasefold.Interaction.nativeProductVerifier_agrees 𝔽₂ b γ multiplier toClaim
+      (ϑ := ϑ) (h_rate := h_rate)
+
+/-- Perfect completeness composes across the strict product-claim relation. -/
 theorem perfectCompleteness (γ : ℕ) :
     (reduction κ K β b (ϑ := ϑ) h_rate h_dim γ).completeness
       (challengeOracle κ K β b (ϑ := ϑ) h_rate γ)
-      (strictInputRelation κ K β b (ϑ := ϑ) h_rate h_dim) acceptRejectOracleRel 0 :=
-  Binius.Interaction.completeness
-    (outputInterface := fun i : Empty => nomatch i)
-    (FRIBinius.Unrolled.fullReduction κ K β b (ϑ := ϑ) h_rate h_dim γ)
-    (FRIBinius.Unrolled.fullReduction_perfectCompleteness κ K β b (ϑ := ϑ) h_rate h_dim γ
-      Binius.Interaction.ambient.init Binius.Interaction.ambient.impl)
+      (strictInputRelation κ K β b (ϑ := ϑ) h_rate h_dim) acceptRejectOracleRel 0 := by
+  unfold reduction Binius.Interaction.appendAcceptRejectCast challengeOracle
+  rw [show Binius.Interaction.challengeOracle
+      (pSpec := FRIBinius.Unrolled.pSpec κ K β b (ϑ := ϑ) h_rate γ) =
+      StatefulOracle.ofStateless (Binius.Interaction.appendDrawCast
+        (Binius.Interaction.oracleProtocol_append headSpec (tailSpec γ)).symm
+        Binius.Interaction.draw Binius.Interaction.draw) from
+    (congrArg StatefulOracle.ofStateless
+      (Binius.Interaction.appendDrawCast_eq headSpec (tailSpec γ))).symm]
+  apply Binius.Interaction.appendConstCast_perfectCompleteness
+    (mid := BinaryBasefold.ProductClaim.strictInputRelation 𝔽₂ b multiplier toClaim
+      (Equiv.refl (MultilinearPoly L ℓ')) (ϑ := ϑ) (h_rate := h_rate))
+  · erw [← FRIBinius.Unrolled.headRelOut_strictView_eq κ K β b (ϑ := ϑ) h_rate h_dim]
+    exact RingSwitch.headPerfectCompleteness κ K β b (ϑ := ϑ) h_rate h_dim
+  · exact BinaryBasefold.Interaction.nativeProductReduction_perfectCompleteness
+      𝔽₂ b γ (Equiv.refl (MultilinearPoly L ℓ')) multiplier toClaim
+      (ϑ := ϑ) (h_rate := h_rate)
 
 /-- Round-by-round knowledge soundness transfers with the same error at each challenge. -/
 theorem rbrKnowledgeSoundness (γ : ℕ) :
@@ -78,9 +121,9 @@ theorem rbrKnowledgeSoundness (γ : ℕ) :
       (Binius.Interaction.draw (pSpec := FRIBinius.Unrolled.pSpec κ K β b (ϑ := ϑ) h_rate γ))
       (Binius.Interaction.nodeError
         (FRIBinius.Unrolled.fullError κ K β b (ϑ := ϑ) h_rate γ)) :=
-  Binius.Interaction.rbrKnowledgeSoundness
+  Binius.Interaction.rbrKnowledgeSoundnessOfAgreement
     (outputInterface := fun i : Empty => nomatch i)
-    (FRIBinius.Unrolled.fullVerifier κ K β b (ϑ := ϑ) h_rate h_dim γ)
+    (verifier_agrees κ K β b (ϑ := ϑ) h_rate h_dim γ)
     (FRIBinius.Unrolled.fullVerifier_rbrKnowledgeSoundness κ K β b (ϑ := ϑ) h_rate h_dim γ
       Binius.Interaction.ambient.init Binius.Interaction.ambient.impl)
 
@@ -91,9 +134,9 @@ theorem knowledgeSoundness (γ : ℕ) :
       (inputRelation κ K β b (ϑ := ϑ) h_rate h_dim) acceptRejectOracleRel
       (Interactive.Legacy.knowledgeOutputDecoderOn (protocol κ K β b (ϑ := ϑ) h_rate γ))
       (↑(∑ j, FRIBinius.Unrolled.fullError κ K β b (ϑ := ϑ) h_rate γ j) : ℝ≥0∞) :=
-  Binius.Interaction.knowledgeSoundness
+  Binius.Interaction.knowledgeSoundnessOfAgreement
     (outputInterface := fun i : Empty => nomatch i)
-    (FRIBinius.Unrolled.fullVerifier κ K β b (ϑ := ϑ) h_rate h_dim γ)
+    (verifier_agrees κ K β b (ϑ := ϑ) h_rate h_dim γ)
     (FRIBinius.Unrolled.fullVerifier_knowledgeSoundness κ K β b (ϑ := ϑ) h_rate h_dim γ
       Binius.Interaction.ambient.init Binius.Interaction.ambient.impl)
 
@@ -103,9 +146,9 @@ theorem soundness (γ : ℕ) :
       (challengeOracle κ K β b (ϑ := ϑ) h_rate γ)
       (inputRelation κ K β b (ϑ := ϑ) h_rate h_dim).language acceptRejectOracleRel.language
       (↑(∑ j, FRIBinius.Unrolled.fullError κ K β b (ϑ := ϑ) h_rate γ j) : ℝ≥0∞) :=
-  Binius.Interaction.soundness
+  Binius.Interaction.soundnessOfAgreement
     (outputInterface := fun i : Empty => nomatch i)
-    (FRIBinius.Unrolled.fullVerifier κ K β b (ϑ := ϑ) h_rate h_dim γ)
+    (verifier_agrees κ K β b (ϑ := ϑ) h_rate h_dim γ)
     (FRIBinius.Unrolled.fullVerifier_soundness κ K β b (ϑ := ϑ) h_rate h_dim γ
       Binius.Interaction.ambient.init Binius.Interaction.ambient.impl)
 

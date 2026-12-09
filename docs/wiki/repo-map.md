@@ -1056,10 +1056,11 @@ home_page/            site assets and assembled website root
   `Unrolled.fullError_sum_le_concrete` bounds the challenge-error sum by `Unrolled.concreteError`,
   retaining the folding coefficient `ϑ / (2^ϑ - 1)`. See the
   [consumer guide](ring-switching-consumers.md).
-  `BinaryBasefold/Interaction` and `FRIBinius/Interaction/` expose Interactive oracle
-  reductions for Binary Basefold, tensor ring switching, and the modular and unrolled
-  openings. The oracle-aware legacy bridge preserves their messages, queries, relations,
-  and security errors.
+  `BinaryBasefold/Interaction` and `FRIBinius/Interaction/` define Interactive prover
+  strategies and oracle verifiers for Binary Basefold, tensor ring switching, and the
+  modular and unrolled openings. The openings compose these phases through Interactive
+  reduction composition. Agreement with the legacy verifiers transfers the existing
+  security bounds on the same relations and challenge samplers.
 
 - The ABF26 Section 6 toy IOP lives under `ProofSystem/ToyProblem/`. `Spec/` contains the
   domain-generic protocol and extraction theorems. `Impl/IRS.lean` supplies the computable
