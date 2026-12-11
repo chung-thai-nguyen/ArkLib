@@ -1058,6 +1058,41 @@ home_page/            site assets and assembled website root
   `Unrolled.fullError_sum_le_concrete` bounds the challenge-error sum by `Unrolled.concreteError`,
   retaining the folding coefficient `ϑ / (2^ϑ - 1)`. See the
   [consumer guide](ring-switching-consumers.md).
+- `ToCompPoly/Fields/Binary/AdditiveNTT/GaoMateer` owns the field-generic basis construction,
+  domain points, butterfly twiddles, and subspace-polynomial identities. It does not import
+  GHASH or any protocol, and is staged in `ToCompPoly/` for eventual upstreaming to
+  CompPoly alongside `NovelPolynomialBasis`. `ProofSystem/Binius/Binius64/Domain` and
+  `Domain/Folding` specialize this construction to the upstream GHASH seed and coordinate
+  order; `Binius64/Encoding` uses CompPoly's additive NTT and novel-polynomial-basis evaluation;
+  and `Domain/TypedFold` provides the bridge to the Binary BaseFold proof.
+- In `ProofSystem/Binius/Binius64/`, `Fri` owns the folds and query verifier; `Fri/Batch`
+  supplies the distinct first fold for batched and lifted inputs and reuses the subsequent
+  checks. `Interaction/Schedule` defines the move order used by both the runtime and the
+  knowledge tree. `Encoding/InterleavedWitness` owns the column metric and witness recovery
+  used by both opening variants; source evaluation relations remain in `RingSwitchInteraction`.
+  `Opening` owns the product-sum claim and verifier shared by `Interaction` and the
+  executable replay. `Domain/TypedFold` identifies the executable folds with DP24 folding
+  on arbitrary oracle words. `SingleOracle/Correctness` proves acceptance of the executable
+  opening on exact encodings under its field and parameter hypotheses. `RingSwitchInteraction/EndToEnd`
+  proves perfect completeness of the composed native protocol. `RingSwitchInteraction` also
+  proves round-by-round knowledge soundness, ordinary soundness, and classical straight-line
+  knowledge soundness for valid schedules with positive inverse-rate exponent and
+  `logLength < 128`. The ordinary error is the sum of the row, field, and query errors.
+  `BatchedOpening/EndToEnd` proves honest acceptance on prepared round oracles, with or
+  without masks. `BatchedOpening/RoundPreparation` places native oracle blocks and batches
+  the relations before opening. `BatchedInteraction` proves perfect completeness of
+  the typed oracle proof with that batching, an optional mask challenge, and the shared
+  sumcheck and FRI schedule. A compatible virtual input determines a unique round witness
+  before the batching challenge. `BatchedInteraction/Soundness` composes the prefix and
+  suffix proofs into round-by-round knowledge soundness for claim lists up to a given cap.
+  `BatchedInteraction/OrdinarySoundness` gives ordinary soundness and classical straight-line
+  knowledge soundness with the sum of the batching, optional mask, suffix field, and query
+  errors on the actual schedule.
+  `PublicEvaluation` checks the public segment by ring switching and sumcheck. Its verifier
+  evaluates both terminal factors directly; it does not open an oracle.
+  `PublicEvaluation/OrdinarySoundness` bounds incorrect outputs of that verifier against an
+  adaptive prover, with the row error and one degree-two error per sumcheck round.
+  The validation smoke replay runs via `lake exe binius64-runtime scripts/binius64/smoke.jsonl`.
 
 - The ABF26 Section 6 toy IOP lives under `ProofSystem/ToyProblem/`. `Spec/` contains the
   domain-generic protocol and extraction theorems. `Impl/IRS.lean` supplies the computable

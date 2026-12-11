@@ -39,6 +39,9 @@ This directory contains various utility scripts for the ArkLib project.
   output-oracle and exact-extractor paths
 - **`FriExtractorRuntime.lean`** (`lake exe fri-extractor-runtime`) - Compiled checks of the
   measured FRI extractor, immutable-input guards, and exact arithmetic and word-read counts.
+- **`Binius64Runtime.lean`** (`lake exe binius64-runtime scripts/binius64/smoke.jsonl`) - Replay
+  the synthetic batched BaseFold smoke test used by validation, as well as JSON/JSONL oracle
+  traces for FRI, BaseFold, and SHA-256 openings.
 - **`SumcheckRuntime.lean`** (`lake exe sumcheck-runtime`) - Compiled checks of the relative
   Sumcheck chain (`Sumcheck.Relative`) over `ZMod 17`, with CompPoly round messages and inputs. The
   honest provers run against the chain verifier with challenge handlers that answer fixed values
@@ -310,8 +313,8 @@ before and after the run; the report shows wall time beside `user + sys` CPU wor
 
 The three measurements share one tree and run in order, so each leaves it warmer than the last.
 `native_build` exists to hold the `.c.o` chain that the compiled executables link
-(`toyproblem-runtime`, `hachi-runtime`, `sumcheck-runtime`, and `fri-extractor-runtime`): that is the
-cost which swings on `.lake` cache state,
+(`toyproblem-runtime`, `hachi-runtime`, `sumcheck-runtime`, `fri-extractor-runtime`, and
+`binius64-runtime`): that is the cost which swings on `.lake` cache state,
 and billing it separately keeps the validation wrapper's row comparable across dependency bumps.
 Any new compiled executable run by `validate.sh` has to be added to that command as well. See
 [`../docs/wiki/quickstart.md`](../docs/wiki/quickstart.md) for how to read the rows.
